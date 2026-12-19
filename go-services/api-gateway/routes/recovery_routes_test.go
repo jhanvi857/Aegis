@@ -238,3 +238,102 @@ func TestExecuteRecovery_TargetMismatchBlocked(t *testing.T) {
 		t.Fatalf("approval record must not bypass missing owner policy; expected 409, got %d", rr.Code)
 	}
 }
+
+func TestExecuteRecovery_NewActionsDryRunApprovalAndUnsupported(t *testing.T) {
+	setupTestState()
+	store := GetAuthStore()
+
+	var webhookCalls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		webhookCalls++
+		if r.URL.Path == "/admin/kill-blocking-query" && r.URL.Query().Get("query_id") == "unsupported" {
+			http.Error(w, "unsupported: no db access", http.StatusNotImplemented)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	if err := store.UpsertService(context.Background(), &storage.TopologyService{
+		ID:             "node-b",
+		Name:           "Node B",
+		MonitoringMode: "auto_remediate",
+		RecoveryBinding: &storage.RecoveryBinding{
+			Executor:       "webhook",
+			Target:         "node-b",
+			BaseURL:        server.URL,
+			AllowedActions: []string{"KILL_BLOCKING_QUERY", "FAILOVER", "CIRCUIT_BREAK"},
+		},
+	}); err != nil {
+		t.Fatalf("UpsertService failed: %v", err)
+	}
+
+	for _, action := range []string{"KILL_BLOCKING_QUERY", "FAILOVER", "CIRCUIT_BREAK"} {
+		Safety.Reset()
+		callsBeforeDryRun := webhookCalls
+		// 1. Dry-run via X-Dry-Run header must not call webhook
+		body, _ := json.Marshal(map[string]interface{}{
+			"actionId":        "rec-" + action + "-node-b",
+			"targetServiceId": "node-b",
+			"actionType":      action,
+		})
+		dryReq := httptest.NewRequest("POST", "/api/recovery/execute", bytes.NewBuffer(body))
+		dryReq.Header.Set("X-Dry-Run", "true")
+		dryRr := httptest.NewRecorder()
+		ExecuteRecoveryHandler(dryRr, dryReq)
+		if dryRr.Code != http.StatusOK {
+			t.Fatalf("%s dry-run expected 200, got %d: %s", action, dryRr.Code, dryRr.Body.String())
+		}
+		var dryResp map[string]interface{}
+		_ = json.Unmarshal(dryRr.Body.Bytes(), &dryResp)
+		if dryResp["dryRun"] != true || dryResp["requiresApproval"] != true {
+			t.Fatalf("%s dry-run unexpected payload: %v", action, dryResp)
+		}
+		if webhookCalls != callsBeforeDryRun {
+			t.Fatalf("%s dry-run must not invoke webhook", action)
+		}
+
+		// 2. Approval gate blocks unauthenticated/unapproved execution
+		unapprovedReq := httptest.NewRequest("POST", "/api/recovery/execute", bytes.NewBuffer(body))
+		unapprovedRr := httptest.NewRecorder()
+		ExecuteRecoveryHandler(unapprovedRr, unapprovedReq)
+		if unapprovedRr.Code != http.StatusForbidden {
+			t.Fatalf("%s without approval expected 403, got %d: %s", action, unapprovedRr.Code, unapprovedRr.Body.String())
+		}
+
+		// 3. Approved execution succeeds and dispatches webhook
+		Safety.Reset()
+		execReq := httptest.NewRequest("POST", "/api/recovery/execute", bytes.NewBuffer(body))
+		execReq = execReq.WithContext(context.WithValue(execReq.Context(), CallerCtxKey, &storage.CallerContext{
+			ActorID: "admin-1", Email: "admin@aegis", Role: storage.RoleAdmin,
+		}))
+		execRr := httptest.NewRecorder()
+		ExecuteRecoveryHandler(execRr, execReq)
+		if execRr.Code != http.StatusOK {
+			t.Fatalf("%s approved execution expected 200, got %d: %s", action, execRr.Code, execRr.Body.String())
+		}
+	}
+	WaitForRecoveryVerifications()
+	if webhookCalls != 3 {
+		t.Fatalf("expected 3 webhook calls, got %d", webhookCalls)
+	}
+
+	// 4. Unsupported response from adapter/webhook returns 501, never success
+	Safety.Reset()
+	unsupBody, _ := json.Marshal(map[string]interface{}{
+		"actionId":        "rec-kill_blocking_query-node-b",
+		"targetServiceId": "node-b",
+		"actionType":      "KILL_BLOCKING_QUERY",
+		"parameters":      map[string]string{"query_id": "unsupported"},
+	})
+	unsupReq := httptest.NewRequest("POST", "/api/recovery/execute", bytes.NewBuffer(unsupBody))
+	unsupReq = unsupReq.WithContext(context.WithValue(unsupReq.Context(), CallerCtxKey, &storage.CallerContext{
+		ActorID: "admin-1", Email: "admin@aegis", Role: storage.RoleAdmin,
+	}))
+	unsupRr := httptest.NewRecorder()
+	ExecuteRecoveryHandler(unsupRr, unsupReq)
+	if unsupRr.Code != http.StatusNotImplemented {
+		t.Fatalf("unsupported action expected 501, got %d: %s", unsupRr.Code, unsupRr.Body.String())
+	}
+}

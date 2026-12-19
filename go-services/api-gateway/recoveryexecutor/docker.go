@@ -3,6 +3,7 @@ package recoveryexecutor
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	orchestrator "github.com/aegis/go-services/orchestrator-adapter"
@@ -34,6 +35,15 @@ func (e *DockerExecutor) Execute(ctx context.Context, action Action, node Node) 
 		err = e.Adapter.FlushCache(ctx, node.ID)
 	case "INCREASE_POOL":
 		err = e.Adapter.IncreasePool(ctx, node.ID)
+	case "REROUTE_TRAFFIC":
+		err = e.Adapter.RerouteTraffic(ctx, node.ID, action.Parameters["target_route"])
+	case "KILL_BLOCKING_QUERY":
+		err = e.Adapter.KillBlockingQuery(ctx, node.ID, action.Parameters["query_id"])
+	case "FAILOVER":
+		err = e.Adapter.Failover(ctx, node.ID, action.Parameters["target_route"])
+	case "CIRCUIT_BREAK":
+		enabled := !strings.EqualFold(action.Parameters["enabled"], "false")
+		err = e.Adapter.CircuitBreak(ctx, node.ID, enabled)
 	default:
 		err = fmt.Errorf("unsupported recovery action %q", action.Type)
 	}

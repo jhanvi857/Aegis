@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os/exec"
@@ -10,12 +11,19 @@ import (
 	"time"
 )
 
+// ErrUnsupportedAction indicates that an orchestrator adapter cannot execute
+// the requested recovery action (e.g. missing database or mesh control).
+var ErrUnsupportedAction = errors.New("unsupported")
+
 type OrchestratorAdapter interface {
 	RestartContainer(ctx context.Context, containerName string) error
 	ScaleService(ctx context.Context, serviceName string, replicas int) error
 	RerouteTraffic(ctx context.Context, serviceName string, target string) error
 	FlushCache(ctx context.Context, serviceName string) error
 	IncreasePool(ctx context.Context, serviceName string) error
+	KillBlockingQuery(ctx context.Context, serviceName string, queryID string) error
+	Failover(ctx context.Context, serviceName string, target string) error
+	CircuitBreak(ctx context.Context, serviceName string, enabled bool) error
 }
 
 type DockerAdapter struct{}
@@ -192,4 +200,16 @@ func (d *DockerAdapter) IncreasePool(ctx context.Context, serviceName string) er
 	}
 	log.Printf("[docker-adapter] Resource pool scaling applied: increased active pool connections for %s", resolved)
 	return nil
+}
+
+func (d *DockerAdapter) KillBlockingQuery(_ context.Context, serviceName string, _ string) error {
+	return fmt.Errorf("%w: docker adapter has no database access to kill blocking query on %q", ErrUnsupportedAction, serviceName)
+}
+
+func (d *DockerAdapter) Failover(_ context.Context, serviceName string, _ string) error {
+	return fmt.Errorf("%w: docker adapter cannot perform failover for %q", ErrUnsupportedAction, serviceName)
+}
+
+func (d *DockerAdapter) CircuitBreak(_ context.Context, serviceName string, _ bool) error {
+	return fmt.Errorf("%w: docker adapter cannot toggle circuit breaker for %q", ErrUnsupportedAction, serviceName)
 }

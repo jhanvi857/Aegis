@@ -4,16 +4,24 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	orchestrator "github.com/aegis/go-services/orchestrator-adapter"
 )
 
 type fakeOrchestrator struct {
-	restarted string
-	scaled    string
-	rerouted  string
-	flushed   string
-	pooled    string
-	replicas  int
-	err       error
+	restarted      string
+	scaled         string
+	rerouted       string
+	flushed        string
+	pooled         string
+	killedService  string
+	killedQueryID  string
+	failedOverSvc  string
+	failedOverTgt  string
+	circuitService string
+	circuitEnabled bool
+	replicas       int
+	err            error
 }
 
 func (f *fakeOrchestrator) RestartContainer(_ context.Context, target string) error {
@@ -34,6 +42,18 @@ func (f *fakeOrchestrator) FlushCache(_ context.Context, service string) error {
 }
 func (f *fakeOrchestrator) IncreasePool(_ context.Context, service string) error {
 	f.pooled = service
+	return f.err
+}
+func (f *fakeOrchestrator) KillBlockingQuery(_ context.Context, service string, queryID string) error {
+	f.killedService, f.killedQueryID = service, queryID
+	return f.err
+}
+func (f *fakeOrchestrator) Failover(_ context.Context, service string, target string) error {
+	f.failedOverSvc, f.failedOverTgt = service, target
+	return f.err
+}
+func (f *fakeOrchestrator) CircuitBreak(_ context.Context, service string, enabled bool) error {
+	f.circuitService, f.circuitEnabled = service, enabled
 	return f.err
 }
 
@@ -71,9 +91,35 @@ func TestScaleRequiresExplicitBoundedReplicaTarget(t *testing.T) {
 
 func TestUnintegratedActionsFailClosed(t *testing.T) {
 	t.Parallel()
-	for _, action := range []RecoveryAction{&RerouteTrafficAction{}, &FlushCacheAction{}, &IncreasePoolAction{}} {
-		if err := action.Execute(context.Background(), "worker", nil); err == nil {
+	for _, action := range []RecoveryAction{
+		&RerouteTrafficAction{},
+		&FlushCacheAction{},
+		&IncreasePoolAction{},
+		&KillBlockingQueryAction{},
+		&FailoverAction{},
+		&CircuitBreakAction{},
+	} {
+		err := action.Execute(context.Background(), "worker", nil)
+		if err == nil {
 			t.Errorf("%s must not report success without an integration", action.Name())
+		}
+		if !errors.Is(err, orchestrator.ErrUnsupportedAction) && action.Name() != "reroute_traffic" && action.Name() != "flush_cache" && action.Name() != "increase_pool" {
+			t.Errorf("%s expected ErrUnsupportedAction, got %v", action.Name(), err)
+		}
+	}
+}
+
+func TestDockerAdapterUnsupportedActions(t *testing.T) {
+	t.Parallel()
+	adapter := orchestrator.NewDockerAdapter()
+	for _, action := range []RecoveryAction{
+		NewKillBlockingQueryAction(adapter),
+		NewFailoverAction(adapter),
+		NewCircuitBreakAction(adapter),
+	} {
+		err := action.Execute(context.Background(), "worker", nil)
+		if !errors.Is(err, orchestrator.ErrUnsupportedAction) {
+			t.Errorf("%s with DockerAdapter expected ErrUnsupportedAction, got %v", action.Name(), err)
 		}
 	}
 }
@@ -85,9 +131,15 @@ func TestIntegratedActionsSucceed(t *testing.T) {
 		NewRerouteTrafficAction(adapter),
 		NewFlushCacheAction(adapter),
 		NewIncreasePoolAction(adapter),
+		NewKillBlockingQueryAction(adapter),
+		NewFailoverAction(adapter),
+		NewCircuitBreakAction(adapter),
 	} {
 		if err := action.Execute(context.Background(), "worker", nil); err != nil {
 			t.Errorf("%s failed with valid adapter: %v", action.Name(), err)
 		}
+	}
+	if adapter.killedService != "worker" || adapter.failedOverSvc != "worker" || adapter.failedOverTgt != "standby" || adapter.circuitService != "worker" || !adapter.circuitEnabled {
+		t.Fatalf("unexpected adapter state: %+v", adapter)
 	}
 }

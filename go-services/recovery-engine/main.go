@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	orchestrator "github.com/aegis/go-services/orchestrator-adapter"
@@ -50,6 +51,30 @@ func main() {
 		var req SubmitPlanRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Dry-Run")), "true") {
+			w.Header().Set("Content-Type", "application/json")
+			if err := executor.ValidatePlan(req.Steps); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{
+					"status":  "invalid_plan",
+					"dry_run": true,
+					"plan_id": req.PlanID,
+					"error":   err.Error(),
+				})
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"status":            "dry_run",
+				"dry_run":           true,
+				"plan_id":           req.PlanID,
+				"risk_level":        strings.ToUpper(req.RiskLevel),
+				"requires_approval": strings.ToUpper(req.RiskLevel) != "LOW",
+				"steps_validated":   len(req.Steps),
+			})
 			return
 		}
 

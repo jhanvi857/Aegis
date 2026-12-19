@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"testing"
 	"time"
+
+	orchestrator "github.com/aegis/go-services/orchestrator-adapter"
 )
 
 func requireDockerDaemon(t *testing.T) {
@@ -151,5 +154,81 @@ func TestApprovalGate_Workflow(t *testing.T) {
 	}
 	if gate.IsApproved("plan-high-2") {
 		t.Fatalf("Expected plan-high-2 not to be approved")
+	}
+}
+
+type mockAdapter struct {
+	called []string
+}
+
+func (m *mockAdapter) RestartContainer(_ context.Context, target string) error {
+	m.called = append(m.called, "restart:"+target)
+	return nil
+}
+func (m *mockAdapter) ScaleService(_ context.Context, target string, _ int) error {
+	m.called = append(m.called, "scale:"+target)
+	return nil
+}
+func (m *mockAdapter) RerouteTraffic(_ context.Context, target string, _ string) error {
+	m.called = append(m.called, "reroute:"+target)
+	return nil
+}
+func (m *mockAdapter) FlushCache(_ context.Context, target string) error {
+	m.called = append(m.called, "flush:"+target)
+	return nil
+}
+func (m *mockAdapter) IncreasePool(_ context.Context, target string) error {
+	m.called = append(m.called, "pool:"+target)
+	return nil
+}
+func (m *mockAdapter) KillBlockingQuery(_ context.Context, target string, _ string) error {
+	m.called = append(m.called, "kill_query:"+target)
+	return nil
+}
+func (m *mockAdapter) Failover(_ context.Context, target string, _ string) error {
+	m.called = append(m.called, "failover:"+target)
+	return nil
+}
+func (m *mockAdapter) CircuitBreak(_ context.Context, target string, _ bool) error {
+	m.called = append(m.called, "circuit_break:"+target)
+	return nil
+}
+
+func TestExecutor_NewActionsDispatchAndUnsupported(t *testing.T) {
+	mock := &mockAdapter{}
+	exec := NewExecutor(mock)
+
+	for _, action := range []string{"KILL_BLOCKING_QUERY", "FAILOVER", "CIRCUIT_BREAK"} {
+		err := exec.ExecuteStep(context.Background(), RecoveryPlanStep{
+			ActionID:   "act-" + action,
+			ActionType: action,
+			TargetNode: "db-1",
+		})
+		if err != nil {
+			t.Fatalf("expected %s to succeed with mock adapter, got %v", action, err)
+		}
+	}
+	if len(mock.called) != 3 {
+		t.Fatalf("expected 3 adapter calls, got %v", mock.called)
+	}
+
+	dockerExec := NewExecutor(orchestrator.NewDockerAdapter())
+	for _, action := range []string{"KILL_BLOCKING_QUERY", "FAILOVER", "CIRCUIT_BREAK"} {
+		err := dockerExec.ExecuteStep(context.Background(), RecoveryPlanStep{
+			ActionID:   "act-unsup-" + action,
+			ActionType: action,
+			TargetNode: "db-1",
+		})
+		if !errors.Is(err, orchestrator.ErrUnsupportedAction) {
+			t.Fatalf("expected ErrUnsupportedAction for %s on DockerAdapter, got %v", action, err)
+		}
+	}
+
+	if err := dockerExec.ValidatePlan([]RecoveryPlanStep{
+		{ActionID: "1", ActionType: "KILL_BLOCKING_QUERY", TargetNode: "db-1"},
+		{ActionID: "2", ActionType: "FAILOVER", TargetNode: "db-1"},
+		{ActionID: "3", ActionType: "CIRCUIT_BREAK", TargetNode: "db-1"},
+	}); err != nil {
+		t.Fatalf("ValidatePlan failed for registered actions: %v", err)
 	}
 }

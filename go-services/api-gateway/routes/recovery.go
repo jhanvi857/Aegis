@@ -199,6 +199,12 @@ func ExecuteRecoveryHandler(w http.ResponseWriter, r *http.Request) {
 			actionType = "flush_cache"
 		} else if strings.Contains(req.ActionID, "increase_pool") {
 			actionType = "increase_pool"
+		} else if strings.Contains(req.ActionID, "kill_blocking_query") {
+			actionType = "kill_blocking_query"
+		} else if strings.Contains(req.ActionID, "failover") {
+			actionType = "failover"
+		} else if strings.Contains(req.ActionID, "circuit_break") {
+			actionType = "circuit_break"
 		}
 	}
 
@@ -299,7 +305,7 @@ func ExecuteRecoveryHandler(w http.ResponseWriter, r *http.Request) {
 	requiresApproval := assessment.RequiresApproval || policyRequiresApproval
 	if !req.DryRun {
 		switch NormalizeActionType(actionType) {
-		case "RESTART", "SCALE", "SCALE_UP", "REROUTE_TRAFFIC", "FLUSH_CACHE", "INCREASE_POOL", "ISOLATE":
+		case "RESTART", "SCALE", "SCALE_UP", "REROUTE_TRAFFIC", "FLUSH_CACHE", "INCREASE_POOL", "ISOLATE", "KILL_BLOCKING_QUERY", "FAILOVER", "CIRCUIT_BREAK":
 		default:
 			http.Error(w, "recovery action has no configured executor integration", http.StatusNotImplemented)
 			return
@@ -516,12 +522,16 @@ func ExecuteRecoveryHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			State.mu.Unlock()
 			statusCode := http.StatusBadGateway
-			if result.StatusCode == http.StatusUnauthorized || result.StatusCode == http.StatusForbidden {
+			errStatus := "failed"
+			if result.StatusCode == http.StatusNotImplemented || strings.Contains(strings.ToLower(executeErr.Error()), "unsupported") {
+				statusCode = http.StatusNotImplemented
+				errStatus = "unsupported"
+			} else if result.StatusCode == http.StatusUnauthorized || result.StatusCode == http.StatusForbidden {
 				statusCode = http.StatusUnauthorized
 			} else if errors.Is(executeErr, context.DeadlineExceeded) || errors.Is(r.Context().Err(), context.DeadlineExceeded) {
 				statusCode = http.StatusGatewayTimeout
 			}
-			http.Error(w, fmt.Sprintf(`{"error":%q,"status":"failed","actionId":%q}`, executeErr.Error(), req.ActionID), statusCode)
+			http.Error(w, fmt.Sprintf(`{"error":%q,"status":%q,"actionId":%q}`, executeErr.Error(), errStatus, req.ActionID), statusCode)
 			return
 		}
 		if store := GetAuthStore(); store != nil {

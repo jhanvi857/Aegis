@@ -70,10 +70,14 @@ func LoadWebhookConfig(data []byte) (*WebhookExecutor, error) {
 func NewWebhookExecutor(paths map[string]string) *WebhookExecutor {
 	if len(paths) == 0 {
 		paths = map[string]string{
-			"RESTART":       "/admin/restart",
-			"SCALE_UP":      "/admin/scale",
-			"FLUSH_CACHE":   "/admin/flush-cache",
-			"INCREASE_POOL": "/admin/pool-size",
+			"RESTART":             "/admin/restart",
+			"SCALE_UP":            "/admin/scale",
+			"FLUSH_CACHE":         "/admin/flush-cache",
+			"INCREASE_POOL":       "/admin/pool-size",
+			"REROUTE_TRAFFIC":     "/admin/reroute",
+			"KILL_BLOCKING_QUERY": "/admin/kill-blocking-query",
+			"FAILOVER":            "/admin/failover",
+			"CIRCUIT_BREAK":       "/admin/circuit-break",
 		}
 	}
 	return &WebhookExecutor{Client: &http.Client{Timeout: 5 * time.Second}, Timeout: 5 * time.Second, Retries: 2, Paths: paths}
@@ -109,6 +113,20 @@ func (e *WebhookExecutor) Execute(ctx context.Context, action Action, node Node)
 			return Result{}, errors.New("INCREASE_POOL requires parameter n")
 		}
 		query.Set("n", n)
+	case "KILL_BLOCKING_QUERY":
+		if qid := action.Parameters["query_id"]; qid != "" {
+			query.Set("query_id", qid)
+		}
+	case "FAILOVER", "REROUTE_TRAFFIC":
+		if target := action.Parameters["target_route"]; target != "" {
+			query.Set("target_route", target)
+		} else if target := action.Parameters["target"]; target != "" {
+			query.Set("target_route", target)
+		}
+	case "CIRCUIT_BREAK":
+		if enabled := action.Parameters["enabled"]; enabled != "" {
+			query.Set("enabled", enabled)
+		}
 	}
 	base.RawQuery = query.Encode()
 	requestURL := base.String()
@@ -137,7 +155,7 @@ func (e *WebhookExecutor) Execute(ctx context.Context, action Action, node Node)
 				return result, nil
 			}
 			lastErr = fmt.Errorf("webhook returned HTTP %d", resp.StatusCode)
-			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotImplemented {
 				return result, lastErr
 			}
 		}

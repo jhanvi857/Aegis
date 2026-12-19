@@ -50,6 +50,9 @@ func NewExecutor(adapter ...orchestrator.OrchestratorAdapter) *Executor {
 	rerouteAct := actions.NewRerouteTrafficAction(orchAdapter)
 	flushAct := actions.NewFlushCacheAction(orchAdapter)
 	poolAct := actions.NewIncreasePoolAction(orchAdapter)
+	killQueryAct := actions.NewKillBlockingQueryAction(orchAdapter)
+	failoverAct := actions.NewFailoverAction(orchAdapter)
+	circuitBreakAct := actions.NewCircuitBreakAction(orchAdapter)
 
 	// Register canonical lower-case and uppercase names
 	e.RegisterAction("restart", restartAct)
@@ -64,6 +67,12 @@ func NewExecutor(adapter ...orchestrator.OrchestratorAdapter) *Executor {
 	e.RegisterAction("FLUSH_CACHE", flushAct)
 	e.RegisterAction("increase_pool", poolAct)
 	e.RegisterAction("INCREASE_POOL", poolAct)
+	e.RegisterAction("kill_blocking_query", killQueryAct)
+	e.RegisterAction("KILL_BLOCKING_QUERY", killQueryAct)
+	e.RegisterAction("failover", failoverAct)
+	e.RegisterAction("FAILOVER", failoverAct)
+	e.RegisterAction("circuit_break", circuitBreakAct)
+	e.RegisterAction("CIRCUIT_BREAK", circuitBreakAct)
 	// ISOLATE maps to reroute traffic / circuit break
 	e.RegisterAction("isolate", rerouteAct)
 	e.RegisterAction("ISOLATE", rerouteAct)
@@ -89,6 +98,19 @@ func (e *Executor) ExecuteStep(ctx context.Context, step RecoveryPlanStep) error
 	log.Printf("[executor] Executing step [%s] %s on node %s (order: %d)",
 		step.ActionID, step.ActionType, step.TargetNode, step.ExecutionOrder)
 	return act.Execute(ctx, step.TargetNode, step.Parameters)
+}
+
+func (e *Executor) ValidatePlan(steps []RecoveryPlanStep) error {
+	for _, step := range steps {
+		if _, exists := e.registeredActions[step.ActionType]; exists {
+			continue
+		}
+		if _, exists := e.registeredActions[strings.ToLower(step.ActionType)]; exists {
+			continue
+		}
+		return fmt.Errorf("unknown recovery action: %s", step.ActionType)
+	}
+	return nil
 }
 
 func (e *Executor) ExecutePlan(ctx context.Context, planID string, steps []RecoveryPlanStep) (RecoveryResult, error) {

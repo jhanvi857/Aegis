@@ -148,6 +148,12 @@ func NormalizeActionType(act string) string {
 		return "INCREASE_POOL"
 	case "REROUTE_TRAFFIC", "REROUTE":
 		return "REROUTE_TRAFFIC"
+	case "KILL_BLOCKING_QUERY":
+		return "KILL_BLOCKING_QUERY"
+	case "FAILOVER":
+		return "FAILOVER"
+	case "CIRCUIT_BREAK", "CIRCUIT_BREAKER":
+		return "CIRCUIT_BREAK"
 	case "ISOLATE":
 		return "ISOLATE"
 	default:
