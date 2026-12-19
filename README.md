@@ -1,5 +1,7 @@
 # Aegis
 
+[![CI](https://github.com/jhanvi857/Aegis/actions/workflows/ci.yml/badge.svg)](https://github.com/jhanvi857/Aegis/actions/workflows/ci.yml)
+
 Aegis is an application-agnostic resilience control plane for distributed microservice meshes. It ingests OpenTelemetry and Prometheus signals, models runtime dependencies as a directed graph, detects service-level anomalies using configurable thresholds and rolling statistical baselines, isolates root causes with explainable evidence, and dispatches policy-gated recovery actions with post-action telemetry verification.
 
 ### What Problem It Solves
