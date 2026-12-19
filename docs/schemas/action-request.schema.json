@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegis.local/schemas/action-request.schema.json",
+  "title": "AegisActionRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action_id", "target", "dry_run"],
+  "properties": {
+    "action_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique idempotency key for this recovery action."
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Target service or resource identifier."
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Optional action-specific string key-value parameters."
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "When true, validate request without performing side effects."
+    }
+  }
+}

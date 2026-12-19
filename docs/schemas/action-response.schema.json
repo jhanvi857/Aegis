@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegis.local/schemas/action-response.schema.json",
+  "title": "AegisActionResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "details"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["ok", "unsupported", "failed"],
+      "description": "Action execution outcome."
+    },
+    "details": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable details describing the outcome."
+    },
+    "simulated": {
+      "type": "boolean",
+      "description": "True only when executed in explicit AEGIS_SIMULATE=true mode."
+    }
+  }
+}
