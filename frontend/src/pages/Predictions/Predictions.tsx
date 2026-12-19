@@ -131,6 +131,8 @@ export const Predictions: React.FC = () => {
                 {prediction.blastRadius.map((srvId, idx) => {
                   const srv = services.find((s) => s.id === srvId);
                   const isOrigin = idx === 0;
+                  const affected = prediction.affectedNodes?.find((n) => n.nodeId === srvId);
+                  const eta = affected?.etaSeconds ?? (isOrigin ? prediction.estimatedFailureSec : -1);
 
                   return (
                     <React.Fragment key={srvId}>
@@ -142,6 +144,11 @@ export const Predictions: React.FC = () => {
                         }`}
                       >
                         <span className="font-mono text-[12px]">{srv ? srv.name : srvId}</span>
+                        {eta >= 0 && (
+                          <span className="text-[10px] font-mono text-gray-300">
+                            fails in ~{eta}s
+                          </span>
+                        )}
                         {isOrigin && (
                           <span className="text-[9px] bg-[#AD2831] text-white px-1.5 py-0.5 rounded font-sans font-semibold uppercase">
                             ORIGIN

@@ -116,13 +116,16 @@ try:
 
                 # 5. Build response
                 resp = predict_pb2.PredictResponse()
+                service_eta_sec = result.get("service_eta_sec", {})
+                for sid, eta_val in service_eta_sec.items():
+                    resp.service_eta_sec[str(sid)] = int(eta_val)
                 for fp in result.get("failure_predictions", []):
                     resp.failure_predictions.append(
                         predict_pb2.FailurePrediction(
                             node_id=str(fp.get("node_id", "")),
                             failure_probability=float(fp.get("failure_probability", 0.0)),
                             confidence=float(fp.get("confidence", 0.0)),
-                            estimated_time_to_failure_sec=int(fp.get("estimated_time_to_failure_sec", 0)),
+                            estimated_time_to_failure_sec=int(fp.get("estimated_time_to_failure_sec", -1)),
                         )
                     )
                 for rc in result.get("root_causes", []):
@@ -210,6 +213,7 @@ try:
                             node_id=nid,
                             status="at_risk" if hop > 0 else "impacted",
                             reason=f"hop distance {hop}",
+                            eta_seconds=int(service_eta_sec.get(nid, -1)),
                         )
                     )
 

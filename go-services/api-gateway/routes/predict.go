@@ -486,7 +486,7 @@ func ComputePredictionOutput() PredictionOutput {
 			},
 			CentralityScores: centralityScores,
 		},
-		RecentTelemetry: &telemetrypb.TelemetryBatch{
+		Telemetry: &telemetrypb.TelemetryBatch{
 			Metrics: metricPoints,
 			Logs:    logRecords,
 			Traces:  traceSpans,
@@ -511,6 +511,7 @@ func ComputePredictionOutput() PredictionOutput {
 	calibratedConf := 0.0
 	confLabel := "uncalibrated statistical ranking"
 
+	etaByNode := make(map[string]int64)
 	if GlobalGRPCClient != nil && len(serviceIDs) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
 		defer cancel()
@@ -529,14 +530,16 @@ func ComputePredictionOutput() PredictionOutput {
 			}
 			confLabel = "uncalibrated statistical ranking"
 
-			etaByNode := make(map[string]int64, len(resp.FailurePredictions))
 			for _, fp := range resp.FailurePredictions {
 				perNodeScores[fp.NodeId] = fp.FailureProbability
-				etaByNode[fp.NodeId] = fp.EstimatedTimeToFailureSec
+				etaByNode[fp.NodeId] = int64(fp.EstimatedTimeToFailureSec)
 				if fp.FailureProbability > rawProb {
 					rawProb = fp.FailureProbability
 					rawConf = fp.Confidence
 				}
+			}
+			for nodeID, etaSec := range resp.ServiceEtaSec {
+				etaByNode[nodeID] = int64(etaSec)
 			}
 
 			if len(resp.RootCauses) > 0 {
@@ -546,17 +549,26 @@ func ComputePredictionOutput() PredictionOutput {
 				chosenRootCauseReason = topRC.Explanation
 			}
 			for _, candidate := range resp.RootCauses {
+				traceIDs := make([]string, 0, len(candidate.TraceRefs))
+				for _, tr := range candidate.TraceRefs {
+					if tr != nil && tr.TraceId != "" {
+						traceIDs = append(traceIDs, tr.TraceId)
+					}
+				}
+				logIDs := make([]string, 0, len(candidate.LogRefs))
+				for _, lr := range candidate.LogRefs {
+					if lr != nil && lr.LogId != "" {
+						logIDs = append(logIDs, lr.LogId)
+					}
+				}
 				item := RootCauseCandidate{
 					ServiceID: candidate.NodeId, FaultFamily: candidate.FaultFamily,
 					RankingScore: candidate.RankingScore, Uncertainty: candidate.Uncertainty,
-					Explanation: candidate.Explanation, TraceRefs: append([]string(nil), candidate.TraceRefs...),
-					LogRefs: append([]string(nil), candidate.LogRefs...),
-				}
-				if candidate.AnomalyOnsetUnixNano > 0 {
-					item.AnomalyOnset = time.Unix(0, candidate.AnomalyOnsetUnixNano).UTC().Format(time.RFC3339Nano)
+					Explanation: candidate.Explanation, TraceRefs: traceIDs,
+					LogRefs: logIDs,
 				}
 				for _, evidence := range candidate.Evidence {
-					item.Evidence = append(item.Evidence, ActionEvidence{Metric: evidence.Metric, Value: evidence.ObservedValue, Threshold: evidence.ThresholdValue, Unit: evidence.Unit})
+					item.Evidence = append(item.Evidence, ActionEvidence{Metric: evidence.Metric, Value: evidence.Value, Threshold: evidence.Threshold, Unit: evidence.Unit})
 				}
 				rootCauseCandidates = append(rootCauseCandidates, item)
 			}
@@ -570,7 +582,7 @@ func ComputePredictionOutput() PredictionOutput {
 					TargetServiceID:  act.TargetNodeId,
 					Target:           act.TargetNodeId,
 					ActionType:       strings.ToLower(act.ActionType),
-					Confidence:       act.Confidence * 100.0,
+					Confidence:       0.0,
 					Status:           "idle",
 					RiskLevel:        act.RiskLevel,
 					Risk:             act.RiskLevel,
@@ -752,11 +764,15 @@ func ComputePredictionOutput() PredictionOutput {
 				if !seenBlast[dep] {
 					seenBlast[dep] = true
 					blastRadius = append(blastRadius, dep)
+					depETA := int64(-1)
+					if eta, ok := etaByNode[dep]; ok {
+						depETA = eta
+					}
 					affectedNodes = append(affectedNodes, AffectedNodeInfo{
 						NodeID:      dep,
 						HopDistance: 1,
-						ETASeconds:  15,
-						RiskScore:   0.65,
+						ETASeconds:  depETA,
+						RiskScore:   perNodeScores[dep],
 					})
 				}
 			}
@@ -803,6 +819,11 @@ func ComputePredictionOutput() PredictionOutput {
 			recActionID = chosenActions[0].ID
 		}
 
+		estimatedFailureSec := int64(-1)
+		if eta, ok := etaByNode[chosenRootCauseID]; ok {
+			estimatedFailureSec = eta
+		}
+
 		pred = PredictionOutput{
 			FailureProbability:   failProbScaled,
 			Confidence:           rawConf,
@@ -810,7 +831,7 @@ func ComputePredictionOutput() PredictionOutput {
 			Incident:             isIncident,
 			State:                clusterState,
 			DataFresh:            dataFresh,
-			EstimatedFailureSec:  15,
+			EstimatedFailureSec:  int(estimatedFailureSec),
 			RootCauseServiceID:   chosenRootCauseID,
 			RootCauseServiceName: rootCauseName,
 			RootCauseReason:      chosenRootCauseReason,

@@ -1,11 +1,12 @@
 """Baseline-first prediction, blast-radius, RCA, and recommendation pipeline."""
 
-from collections import deque
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 import hashlib
+import math
 import os
 import time
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Deque, Dict, List, Mapping, Optional, Tuple
 
 import networkx as nx
 
@@ -29,6 +30,9 @@ class PredictionEngine:
         self.detector = ServiceDetector.from_yaml(detector_config) if detector_config else ServiceDetector()
         self.plan_builder = RecoveryPlanBuilder()
         self.incident_models, self.incident_models_load_error = IncidentModels.load_configured()
+        self._metric_windows: Dict[Tuple[str, str], Deque[Tuple[float, float]]] = defaultdict(
+            lambda: deque(maxlen=20)
+        )
 
     def predict(
         self,
@@ -51,7 +55,39 @@ class PredictionEngine:
             service_id = str(node.get("id", ""))
             if service_id:
                 metrics_by_service[service_id] = self._valid_metrics(node.get("metrics", {}))
+        recorded_batch_series = set()
         if telemetry_batch:
+            batch_series: Dict[Tuple[str, str], List[Tuple[float, float]]] = defaultdict(list)
+            for point in telemetry_batch.get("metrics", []):
+                service_id = point.get("service_id") or point.get("serviceId")
+                raw_metric = point.get("metric_name") or point.get("metricName")
+                if not service_id or not raw_metric:
+                    continue
+                try:
+                    val = float(point.get("value"))
+                except (TypeError, ValueError):
+                    continue
+                if not math.isfinite(val):
+                    continue
+                timestamp = point.get("timestamp_unix_nano") or point.get("timestampUnixNano")
+                try:
+                    ts_sec = int(timestamp) / 1e9
+                    if ts_sec <= 0:
+                        ts_sec = now.timestamp()
+                except (TypeError, ValueError):
+                    ts_sec = now.timestamp()
+                canonical_metric = self.detector._canonical_name(str(raw_metric))
+                batch_series[(str(service_id), canonical_metric)].append((ts_sec, val))
+            for key, pts in batch_series.items():
+                pts.sort(key=lambda item: item[0])
+                window = self._metric_windows[key]
+                for ts_sec, val in pts:
+                    if window and abs(window[-1][0] - ts_sec) < 1e-9:
+                        window[-1] = (ts_sec, val)
+                    else:
+                        window.append((ts_sec, val))
+                recorded_batch_series.add(key)
+
             for service_id, values in group_metric_points(telemetry_batch.get("metrics", [] )).items():
                 metrics_by_service.setdefault(service_id, {}).update(values)
                 if service_id not in service_ids:
@@ -65,6 +101,18 @@ class PredictionEngine:
                     continue
                 if service_id and observed <= now and observed > observed_at_by_service.get(str(service_id), datetime.min.replace(tzinfo=timezone.utc)):
                     observed_at_by_service[str(service_id)] = observed
+
+        for service_id, metrics in metrics_by_service.items():
+            obs_ts = observed_at_by_service.get(service_id, now).timestamp()
+            for raw_metric, val in metrics.items():
+                canonical_metric = self.detector._canonical_name(str(raw_metric))
+                key = (service_id, canonical_metric)
+                if key not in recorded_batch_series:
+                    window = self._metric_windows[key]
+                    if window and abs(window[-1][0] - obs_ts) < 1e-9:
+                        window[-1] = (obs_ts, val)
+                    else:
+                        window.append((obs_ts, val))
 
         trace_counts: Dict[str, List[int]] = {}
         derived_trace_error_rate = set()
@@ -118,12 +166,16 @@ class PredictionEngine:
                 candidate["incident_id"] = incident["incident_id"]
                 root_causes.append(candidate)
         propagation = self._blast_radius(graph, [item["node_id"] for item in root_causes])
+        eta_by_service: Dict[str, Tuple[int, float]] = {
+            service_id: self._estimate_service_eta(service_id)
+            for service_id in service_ids
+        }
         failure_predictions = [
             {
                 "node_id": service_id,
                 "failure_probability": float(detections[service_id]["score"]),
-                "confidence": 0.0,
-                "estimated_time_to_failure_sec": 0,
+                "confidence": eta_by_service[service_id][1],
+                "estimated_time_to_failure_sec": eta_by_service[service_id][0],
             }
             for service_id in service_ids
             if service_id in detections
@@ -218,8 +270,12 @@ class PredictionEngine:
                                 telemetry_by_node=metrics_by_service,
                             )
                         failure_predictions = [
-                            {"node_id": s_id, "failure_probability": float(pred["root_score"]),
-                             "confidence": 0.0, "estimated_time_to_failure_sec": 0}
+                            {
+                                "node_id": s_id,
+                                "failure_probability": float(pred["root_score"]),
+                                "confidence": eta_by_service.get(s_id, (-1, 0.0))[1],
+                                "estimated_time_to_failure_sec": eta_by_service.get(s_id, (-1, 0.0))[0],
+                            }
                             for s_id, pred in sorted(ml_predictions.items())
                         ]
                         fallback_reason = ""
@@ -243,7 +299,64 @@ class PredictionEngine:
             "detections": detections,
             "incidents": incidents,
             "rca_uncertain": bool(root_causes),
+            "service_eta_sec": {sid: eta for sid, (eta, _) in eta_by_service.items()},
         }
+
+    def _estimate_service_eta(self, service_id: str) -> Tuple[int, float]:
+        """Estimate seconds until a service metric crosses its rulebook threshold.
+
+        Fits an ordinary-least-squares linear slope over the recent metric window.
+        Returns (-1, 0.0) when data is insufficient or the slope is flat/away
+        from the threshold.
+        """
+        rules = {**self.detector.rules, **self.detector.service_rules.get(service_id, {})}
+        best_eta: Optional[int] = None
+        best_conf: float = 0.0
+
+        for metric_name, rule in rules.items():
+            points = list(self._metric_windows.get((service_id, metric_name), ()))
+            if len(points) < 3:
+                continue
+            t0 = points[0][0]
+            xs = [pt[0] - t0 for pt in points]
+            ys = [pt[1] for pt in points]
+            n = len(xs)
+            mean_x = sum(xs) / n
+            mean_y = sum(ys) / n
+            sxx = sum((x - mean_x) ** 2 for x in xs)
+            if sxx <= 1e-12:
+                continue
+            sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+            slope = sxy / sxx
+            y_last = ys[-1]
+
+            if rule.direction == "high":
+                if slope <= 1e-9:
+                    continue
+                eta_sec = 0.0 if y_last >= rule.threshold else (rule.threshold - y_last) / slope
+            else:
+                if slope >= -1e-9:
+                    continue
+                eta_sec = 0.0 if y_last <= rule.threshold else (rule.threshold - y_last) / slope
+
+            intercept = mean_y - slope * mean_x
+            syy = sum((y - mean_y) ** 2 for y in ys)
+            if syy > 1e-12:
+                ss_res = sum((y - (intercept + slope * x)) ** 2 for x, y in zip(xs, ys))
+                r2 = max(0.0, 1.0 - (ss_res / syy))
+            else:
+                r2 = 0.0
+            sample_factor = min(1.0, n / 10.0)
+            conf = round(max(0.0, min(1.0, r2 * sample_factor)), 4)
+            eta_int = max(0, int(round(eta_sec)))
+
+            if best_eta is None or eta_int < best_eta:
+                best_eta = eta_int
+                best_conf = conf
+
+        if best_eta is None:
+            return (-1, 0.0)
+        return (best_eta, best_conf)
 
     @staticmethod
     def _valid_metrics(metrics: Dict[str, Any]) -> Dict[str, float]:

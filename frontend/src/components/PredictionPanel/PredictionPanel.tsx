@@ -79,7 +79,7 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({
               SERVICE DETECTION & RCA
             </span>
             <span className="text-[11px] text-gray-400 ml-2 font-mono">
-              Horizon: {prediction.estimatedFailureSec > 0 ? `${prediction.estimatedFailureSec}s` : 'n/a'}
+              Horizon: {prediction.estimatedFailureSec >= 0 ? `fails in ~${prediction.estimatedFailureSec}s` : 'n/a'}
             </span>
           </div>
         </div>
@@ -159,7 +159,7 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({
               Horizon
             </div>
             <div className="text-2xl font-bold font-mono text-[#D4A017]">
-              {prediction.estimatedFailureSec > 0 ? `${prediction.estimatedFailureSec}s` : 'n/a'}
+              {prediction.estimatedFailureSec >= 0 ? `~${prediction.estimatedFailureSec}s` : 'n/a'}
             </div>
           </div>
         </div>
@@ -197,6 +197,27 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({
           <p className="text-xs text-gray-300 leading-relaxed">
             {prediction.rootCauseReason}
           </p>
+
+          {prediction.blastRadius?.length ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mr-1">
+                Affected:
+              </span>
+              {prediction.blastRadius.map((srvId, idx) => {
+                const affected = prediction.affectedNodes?.find((n) => n.nodeId === srvId);
+                const eta = affected?.etaSeconds ?? (idx === 0 ? prediction.estimatedFailureSec : -1);
+                return (
+                  <span
+                    key={srvId}
+                    className="rounded border border-[#26262B] bg-[#0B0B0C] px-1.5 py-0.5 font-mono text-[10px] text-gray-200"
+                  >
+                    {srvId}
+                    {eta >= 0 ? ` · fails in ~${eta}s` : ''}
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
 
           {prediction.rootCauseCandidates?.length ? (
             <div className="space-y-2 border-t border-[#26262B] pt-2">

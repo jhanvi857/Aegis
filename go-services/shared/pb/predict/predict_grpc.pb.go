@@ -4,7 +4,7 @@
 // - protoc             v7.35.1
 // source: predict.proto
 
-package predictpb
+package predict
 
 import (
 	context "context"

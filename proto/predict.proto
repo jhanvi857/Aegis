@@ -62,6 +62,7 @@ message AffectedNode {
   string node_id = 1;
   string status = 2;
   string reason = 3;
+  int32 eta_seconds = 4;
 }
 
 message ActionRecommendation {
@@ -93,6 +94,7 @@ message PredictResponse {
   string model_version = 8;
   double calibrated_confidence = 9;
   string fallback_reason = 10;
+  map<string, int32> service_eta_sec = 11;
 }
 
 service PredictionService {

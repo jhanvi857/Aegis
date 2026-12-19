@@ -4,7 +4,7 @@
 // 	protoc        v7.35.1
 // source: predict.proto
 
-package predictpb
+package predict
 
 import (
 	graph "github.com/aegis/go-services/shared/pb/graph"
@@ -28,7 +28,7 @@ type FailurePrediction struct {
 	NodeId                    string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	FailureProbability        float64                `protobuf:"fixed64,2,opt,name=failure_probability,json=failureProbability,proto3" json:"failure_probability,omitempty"`
 	Confidence                float64                `protobuf:"fixed64,3,opt,name=confidence,proto3" json:"confidence,omitempty"`
-	EstimatedTimeToFailureSec int64                  `protobuf:"varint,4,opt,name=estimated_time_to_failure_sec,json=estimatedTimeToFailureSec,proto3" json:"estimated_time_to_failure_sec,omitempty"`
+	EstimatedTimeToFailureSec int32                  `protobuf:"varint,4,opt,name=estimated_time_to_failure_sec,json=estimatedTimeToFailureSec,proto3" json:"estimated_time_to_failure_sec,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -84,37 +84,39 @@ func (x *FailurePrediction) GetConfidence() float64 {
 	return 0
 }
 
-func (x *FailurePrediction) GetEstimatedTimeToFailureSec() int64 {
+func (x *FailurePrediction) GetEstimatedTimeToFailureSec() int32 {
 	if x != nil {
 		return x.EstimatedTimeToFailureSec
 	}
 	return 0
 }
 
-type Evidence struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Metric         string                 `protobuf:"bytes,1,opt,name=metric,proto3" json:"metric,omitempty"`
-	ObservedValue  float64                `protobuf:"fixed64,2,opt,name=observed_value,json=observedValue,proto3" json:"observed_value,omitempty"`
-	ThresholdValue float64                `protobuf:"fixed64,3,opt,name=threshold_value,json=thresholdValue,proto3" json:"threshold_value,omitempty"`
-	Unit           string                 `protobuf:"bytes,4,opt,name=unit,proto3" json:"unit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+type MetricEvidence struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Metric        string                 `protobuf:"bytes,1,opt,name=metric,proto3" json:"metric,omitempty"`
+	Value         float64                `protobuf:"fixed64,2,opt,name=value,proto3" json:"value,omitempty"`
+	Threshold     float64                `protobuf:"fixed64,3,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	Unit          string                 `protobuf:"bytes,4,opt,name=unit,proto3" json:"unit,omitempty"`
+	Source        string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
+	SampleCount   int64                  `protobuf:"varint,6,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Evidence) Reset() {
-	*x = Evidence{}
+func (x *MetricEvidence) Reset() {
+	*x = MetricEvidence{}
 	mi := &file_predict_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Evidence) String() string {
+func (x *MetricEvidence) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Evidence) ProtoMessage() {}
+func (*MetricEvidence) ProtoMessage() {}
 
-func (x *Evidence) ProtoReflect() protoreflect.Message {
+func (x *MetricEvidence) ProtoReflect() protoreflect.Message {
 	mi := &file_predict_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -126,59 +128,232 @@ func (x *Evidence) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Evidence.ProtoReflect.Descriptor instead.
-func (*Evidence) Descriptor() ([]byte, []int) {
+// Deprecated: Use MetricEvidence.ProtoReflect.Descriptor instead.
+func (*MetricEvidence) Descriptor() ([]byte, []int) {
 	return file_predict_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Evidence) GetMetric() string {
+func (x *MetricEvidence) GetMetric() string {
 	if x != nil {
 		return x.Metric
 	}
 	return ""
 }
 
-func (x *Evidence) GetObservedValue() float64 {
+func (x *MetricEvidence) GetValue() float64 {
 	if x != nil {
-		return x.ObservedValue
+		return x.Value
 	}
 	return 0
 }
 
-func (x *Evidence) GetThresholdValue() float64 {
+func (x *MetricEvidence) GetThreshold() float64 {
 	if x != nil {
-		return x.ThresholdValue
+		return x.Threshold
 	}
 	return 0
 }
 
-func (x *Evidence) GetUnit() string {
+func (x *MetricEvidence) GetUnit() string {
 	if x != nil {
 		return x.Unit
 	}
 	return ""
 }
 
+func (x *MetricEvidence) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *MetricEvidence) GetSampleCount() int64 {
+	if x != nil {
+		return x.SampleCount
+	}
+	return 0
+}
+
+type TraceRef struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	TraceId           string                 `protobuf:"bytes,1,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	SpanId            string                 `protobuf:"bytes,2,opt,name=span_id,json=spanId,proto3" json:"span_id,omitempty"`
+	ServiceId         string                 `protobuf:"bytes,3,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
+	TimestampUnixNano int64                  `protobuf:"varint,4,opt,name=timestamp_unix_nano,json=timestampUnixNano,proto3" json:"timestamp_unix_nano,omitempty"`
+	LatencyMs         float64                `protobuf:"fixed64,5,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
+	StatusCode        int32                  `protobuf:"varint,6,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *TraceRef) Reset() {
+	*x = TraceRef{}
+	mi := &file_predict_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TraceRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TraceRef) ProtoMessage() {}
+
+func (x *TraceRef) ProtoReflect() protoreflect.Message {
+	mi := &file_predict_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TraceRef.ProtoReflect.Descriptor instead.
+func (*TraceRef) Descriptor() ([]byte, []int) {
+	return file_predict_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *TraceRef) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+func (x *TraceRef) GetSpanId() string {
+	if x != nil {
+		return x.SpanId
+	}
+	return ""
+}
+
+func (x *TraceRef) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
+	}
+	return ""
+}
+
+func (x *TraceRef) GetTimestampUnixNano() int64 {
+	if x != nil {
+		return x.TimestampUnixNano
+	}
+	return 0
+}
+
+func (x *TraceRef) GetLatencyMs() float64 {
+	if x != nil {
+		return x.LatencyMs
+	}
+	return 0
+}
+
+func (x *TraceRef) GetStatusCode() int32 {
+	if x != nil {
+		return x.StatusCode
+	}
+	return 0
+}
+
+type LogRef struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	LogId             string                 `protobuf:"bytes,1,opt,name=log_id,json=logId,proto3" json:"log_id,omitempty"`
+	ServiceId         string                 `protobuf:"bytes,2,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
+	TimestampUnixNano int64                  `protobuf:"varint,3,opt,name=timestamp_unix_nano,json=timestampUnixNano,proto3" json:"timestamp_unix_nano,omitempty"`
+	Severity          string                 `protobuf:"bytes,4,opt,name=severity,proto3" json:"severity,omitempty"`
+	Message           string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *LogRef) Reset() {
+	*x = LogRef{}
+	mi := &file_predict_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogRef) ProtoMessage() {}
+
+func (x *LogRef) ProtoReflect() protoreflect.Message {
+	mi := &file_predict_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogRef.ProtoReflect.Descriptor instead.
+func (*LogRef) Descriptor() ([]byte, []int) {
+	return file_predict_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *LogRef) GetLogId() string {
+	if x != nil {
+		return x.LogId
+	}
+	return ""
+}
+
+func (x *LogRef) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
+	}
+	return ""
+}
+
+func (x *LogRef) GetTimestampUnixNano() int64 {
+	if x != nil {
+		return x.TimestampUnixNano
+	}
+	return 0
+}
+
+func (x *LogRef) GetSeverity() string {
+	if x != nil {
+		return x.Severity
+	}
+	return ""
+}
+
+func (x *LogRef) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type RootCause struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	NodeId               string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Probability          float64                `protobuf:"fixed64,2,opt,name=probability,proto3" json:"probability,omitempty"`
-	Explanation          string                 `protobuf:"bytes,3,opt,name=explanation,proto3" json:"explanation,omitempty"`
-	ContributingMetrics  []string               `protobuf:"bytes,4,rep,name=contributing_metrics,json=contributingMetrics,proto3" json:"contributing_metrics,omitempty"`
-	FaultFamily          string                 `protobuf:"bytes,5,opt,name=fault_family,json=faultFamily,proto3" json:"fault_family,omitempty"`
-	Evidence             []*Evidence            `protobuf:"bytes,6,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	Uncertainty          string                 `protobuf:"bytes,7,opt,name=uncertainty,proto3" json:"uncertainty,omitempty"`
-	RankingScore         float64                `protobuf:"fixed64,8,opt,name=ranking_score,json=rankingScore,proto3" json:"ranking_score,omitempty"`
-	TraceRefs            []string               `protobuf:"bytes,9,rep,name=trace_refs,json=traceRefs,proto3" json:"trace_refs,omitempty"`
-	LogRefs              []string               `protobuf:"bytes,10,rep,name=log_refs,json=logRefs,proto3" json:"log_refs,omitempty"`
-	AnomalyOnsetUnixNano int64                  `protobuf:"varint,11,opt,name=anomaly_onset_unix_nano,json=anomalyOnsetUnixNano,proto3" json:"anomaly_onset_unix_nano,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	NodeId              string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Probability         float64                `protobuf:"fixed64,2,opt,name=probability,proto3" json:"probability,omitempty"`
+	RankingScore        float64                `protobuf:"fixed64,3,opt,name=ranking_score,json=rankingScore,proto3" json:"ranking_score,omitempty"`
+	FaultFamily         string                 `protobuf:"bytes,4,opt,name=fault_family,json=faultFamily,proto3" json:"fault_family,omitempty"`
+	Evidence            []*MetricEvidence      `protobuf:"bytes,5,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	ContributingMetrics []string               `protobuf:"bytes,6,rep,name=contributing_metrics,json=contributingMetrics,proto3" json:"contributing_metrics,omitempty"`
+	Explanation         string                 `protobuf:"bytes,7,opt,name=explanation,proto3" json:"explanation,omitempty"`
+	Uncertainty         string                 `protobuf:"bytes,8,opt,name=uncertainty,proto3" json:"uncertainty,omitempty"`
+	TraceRefs           []*TraceRef            `protobuf:"bytes,9,rep,name=trace_refs,json=traceRefs,proto3" json:"trace_refs,omitempty"`
+	LogRefs             []*LogRef              `protobuf:"bytes,10,rep,name=log_refs,json=logRefs,proto3" json:"log_refs,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *RootCause) Reset() {
 	*x = RootCause{}
-	mi := &file_predict_proto_msgTypes[2]
+	mi := &file_predict_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -190,7 +365,7 @@ func (x *RootCause) String() string {
 func (*RootCause) ProtoMessage() {}
 
 func (x *RootCause) ProtoReflect() protoreflect.Message {
-	mi := &file_predict_proto_msgTypes[2]
+	mi := &file_predict_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -203,7 +378,7 @@ func (x *RootCause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootCause.ProtoReflect.Descriptor instead.
 func (*RootCause) Descriptor() ([]byte, []int) {
-	return file_predict_proto_rawDescGZIP(), []int{2}
+	return file_predict_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RootCause) GetNodeId() string {
@@ -220,18 +395,11 @@ func (x *RootCause) GetProbability() float64 {
 	return 0
 }
 
-func (x *RootCause) GetExplanation() string {
+func (x *RootCause) GetRankingScore() float64 {
 	if x != nil {
-		return x.Explanation
+		return x.RankingScore
 	}
-	return ""
-}
-
-func (x *RootCause) GetContributingMetrics() []string {
-	if x != nil {
-		return x.ContributingMetrics
-	}
-	return nil
+	return 0
 }
 
 func (x *RootCause) GetFaultFamily() string {
@@ -241,11 +409,25 @@ func (x *RootCause) GetFaultFamily() string {
 	return ""
 }
 
-func (x *RootCause) GetEvidence() []*Evidence {
+func (x *RootCause) GetEvidence() []*MetricEvidence {
 	if x != nil {
 		return x.Evidence
 	}
 	return nil
+}
+
+func (x *RootCause) GetContributingMetrics() []string {
+	if x != nil {
+		return x.ContributingMetrics
+	}
+	return nil
+}
+
+func (x *RootCause) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
 }
 
 func (x *RootCause) GetUncertainty() string {
@@ -255,45 +437,31 @@ func (x *RootCause) GetUncertainty() string {
 	return ""
 }
 
-func (x *RootCause) GetRankingScore() float64 {
-	if x != nil {
-		return x.RankingScore
-	}
-	return 0
-}
-
-func (x *RootCause) GetTraceRefs() []string {
+func (x *RootCause) GetTraceRefs() []*TraceRef {
 	if x != nil {
 		return x.TraceRefs
 	}
 	return nil
 }
 
-func (x *RootCause) GetLogRefs() []string {
+func (x *RootCause) GetLogRefs() []*LogRef {
 	if x != nil {
 		return x.LogRefs
 	}
 	return nil
 }
 
-func (x *RootCause) GetAnomalyOnsetUnixNano() int64 {
-	if x != nil {
-		return x.AnomalyOnsetUnixNano
-	}
-	return 0
-}
-
 type PropagationPath struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	PathNodes       []string               `protobuf:"bytes,1,rep,name=path_nodes,json=pathNodes,proto3" json:"path_nodes,omitempty"`
-	PropagationRisk float64                `protobuf:"fixed64,2,opt,name=propagation_risk,json=propagationRisk,proto3" json:"propagation_risk,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          []string               `protobuf:"bytes,1,rep,name=path,proto3" json:"path,omitempty"`
+	Probability   float64                `protobuf:"fixed64,2,opt,name=probability,proto3" json:"probability,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PropagationPath) Reset() {
 	*x = PropagationPath{}
-	mi := &file_predict_proto_msgTypes[3]
+	mi := &file_predict_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -305,7 +473,7 @@ func (x *PropagationPath) String() string {
 func (*PropagationPath) ProtoMessage() {}
 
 func (x *PropagationPath) ProtoReflect() protoreflect.Message {
-	mi := &file_predict_proto_msgTypes[3]
+	mi := &file_predict_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -318,19 +486,19 @@ func (x *PropagationPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PropagationPath.ProtoReflect.Descriptor instead.
 func (*PropagationPath) Descriptor() ([]byte, []int) {
-	return file_predict_proto_rawDescGZIP(), []int{3}
+	return file_predict_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *PropagationPath) GetPathNodes() []string {
+func (x *PropagationPath) GetPath() []string {
 	if x != nil {
-		return x.PathNodes
+		return x.Path
 	}
 	return nil
 }
 
-func (x *PropagationPath) GetPropagationRisk() float64 {
+func (x *PropagationPath) GetProbability() float64 {
 	if x != nil {
-		return x.PropagationRisk
+		return x.Probability
 	}
 	return 0
 }
@@ -338,16 +506,16 @@ func (x *PropagationPath) GetPropagationRisk() float64 {
 type AffectedNode struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	HopDistance   int32                  `protobuf:"varint,2,opt,name=hop_distance,json=hopDistance,proto3" json:"hop_distance,omitempty"`
-	EtaSeconds    int64                  `protobuf:"varint,3,opt,name=eta_seconds,json=etaSeconds,proto3" json:"eta_seconds,omitempty"`
-	RiskScore     float64                `protobuf:"fixed64,4,opt,name=risk_score,json=riskScore,proto3" json:"risk_score,omitempty"`
+	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	EtaSeconds    int32                  `protobuf:"varint,4,opt,name=eta_seconds,json=etaSeconds,proto3" json:"eta_seconds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AffectedNode) Reset() {
 	*x = AffectedNode{}
-	mi := &file_predict_proto_msgTypes[4]
+	mi := &file_predict_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -359,7 +527,7 @@ func (x *AffectedNode) String() string {
 func (*AffectedNode) ProtoMessage() {}
 
 func (x *AffectedNode) ProtoReflect() protoreflect.Message {
-	mi := &file_predict_proto_msgTypes[4]
+	mi := &file_predict_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -372,7 +540,7 @@ func (x *AffectedNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AffectedNode.ProtoReflect.Descriptor instead.
 func (*AffectedNode) Descriptor() ([]byte, []int) {
-	return file_predict_proto_rawDescGZIP(), []int{4}
+	return file_predict_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AffectedNode) GetNodeId() string {
@@ -382,45 +550,45 @@ func (x *AffectedNode) GetNodeId() string {
 	return ""
 }
 
-func (x *AffectedNode) GetHopDistance() int32 {
+func (x *AffectedNode) GetStatus() string {
 	if x != nil {
-		return x.HopDistance
+		return x.Status
 	}
-	return 0
+	return ""
 }
 
-func (x *AffectedNode) GetEtaSeconds() int64 {
+func (x *AffectedNode) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AffectedNode) GetEtaSeconds() int32 {
 	if x != nil {
 		return x.EtaSeconds
 	}
 	return 0
 }
 
-func (x *AffectedNode) GetRiskScore() float64 {
-	if x != nil {
-		return x.RiskScore
-	}
-	return 0
-}
-
 type ActionRecommendation struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ActionId         string                 `protobuf:"bytes,1,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
-	ActionType       string                 `protobuf:"bytes,2,opt,name=action_type,json=actionType,proto3" json:"action_type,omitempty"`
-	TargetNodeId     string                 `protobuf:"bytes,3,opt,name=target_node_id,json=targetNodeId,proto3" json:"target_node_id,omitempty"`
-	Title            string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	Description      string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
-	RiskLevel        string                 `protobuf:"bytes,6,opt,name=risk_level,json=riskLevel,proto3" json:"risk_level,omitempty"`
-	RequiresApproval bool                   `protobuf:"varint,7,opt,name=requires_approval,json=requiresApproval,proto3" json:"requires_approval,omitempty"`
-	Confidence       float64                `protobuf:"fixed64,8,opt,name=confidence,proto3" json:"confidence,omitempty"`
-	Parameters       map[string]string      `protobuf:"bytes,9,rep,name=parameters,proto3" json:"parameters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ActionId            string                 `protobuf:"bytes,1,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	Title               string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Description         string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	TargetNodeId        string                 `protobuf:"bytes,4,opt,name=target_node_id,json=targetNodeId,proto3" json:"target_node_id,omitempty"`
+	ActionType          string                 `protobuf:"bytes,5,opt,name=action_type,json=actionType,proto3" json:"action_type,omitempty"`
+	Parameters          map[string]string      `protobuf:"bytes,6,rep,name=parameters,proto3" json:"parameters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	RiskLevel           string                 `protobuf:"bytes,7,opt,name=risk_level,json=riskLevel,proto3" json:"risk_level,omitempty"`
+	RequiresApproval    bool                   `protobuf:"varint,8,opt,name=requires_approval,json=requiresApproval,proto3" json:"requires_approval,omitempty"`
+	BlastRadiusServices []string               `protobuf:"bytes,9,rep,name=blast_radius_services,json=blastRadiusServices,proto3" json:"blast_radius_services,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ActionRecommendation) Reset() {
 	*x = ActionRecommendation{}
-	mi := &file_predict_proto_msgTypes[5]
+	mi := &file_predict_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -432,7 +600,7 @@ func (x *ActionRecommendation) String() string {
 func (*ActionRecommendation) ProtoMessage() {}
 
 func (x *ActionRecommendation) ProtoReflect() protoreflect.Message {
-	mi := &file_predict_proto_msgTypes[5]
+	mi := &file_predict_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -445,26 +613,12 @@ func (x *ActionRecommendation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActionRecommendation.ProtoReflect.Descriptor instead.
 func (*ActionRecommendation) Descriptor() ([]byte, []int) {
-	return file_predict_proto_rawDescGZIP(), []int{5}
+	return file_predict_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ActionRecommendation) GetActionId() string {
 	if x != nil {
 		return x.ActionId
-	}
-	return ""
-}
-
-func (x *ActionRecommendation) GetActionType() string {
-	if x != nil {
-		return x.ActionType
-	}
-	return ""
-}
-
-func (x *ActionRecommendation) GetTargetNodeId() string {
-	if x != nil {
-		return x.TargetNodeId
 	}
 	return ""
 }
@@ -483,6 +637,27 @@ func (x *ActionRecommendation) GetDescription() string {
 	return ""
 }
 
+func (x *ActionRecommendation) GetTargetNodeId() string {
+	if x != nil {
+		return x.TargetNodeId
+	}
+	return ""
+}
+
+func (x *ActionRecommendation) GetActionType() string {
+	if x != nil {
+		return x.ActionType
+	}
+	return ""
+}
+
+func (x *ActionRecommendation) GetParameters() map[string]string {
+	if x != nil {
+		return x.Parameters
+	}
+	return nil
+}
+
 func (x *ActionRecommendation) GetRiskLevel() string {
 	if x != nil {
 		return x.RiskLevel
@@ -497,32 +672,25 @@ func (x *ActionRecommendation) GetRequiresApproval() bool {
 	return false
 }
 
-func (x *ActionRecommendation) GetConfidence() float64 {
+func (x *ActionRecommendation) GetBlastRadiusServices() []string {
 	if x != nil {
-		return x.Confidence
-	}
-	return 0
-}
-
-func (x *ActionRecommendation) GetParameters() map[string]string {
-	if x != nil {
-		return x.Parameters
+		return x.BlastRadiusServices
 	}
 	return nil
 }
 
 type PredictRequest struct {
-	state           protoimpl.MessageState     `protogen:"open.v1"`
-	Graph           *graph.GraphRepresentation `protobuf:"bytes,1,opt,name=graph,proto3" json:"graph,omitempty"`
-	RecentTelemetry *telemetry.TelemetryBatch  `protobuf:"bytes,2,opt,name=recent_telemetry,json=recentTelemetry,proto3" json:"recent_telemetry,omitempty"`
-	TargetNodeId    string                     `protobuf:"bytes,3,opt,name=target_node_id,json=targetNodeId,proto3" json:"target_node_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Graph         *graph.GraphRepresentation `protobuf:"bytes,1,opt,name=graph,proto3" json:"graph,omitempty"`
+	Telemetry     *telemetry.TelemetryBatch  `protobuf:"bytes,2,opt,name=telemetry,proto3" json:"telemetry,omitempty"`
+	TargetNodeId  string                     `protobuf:"bytes,3,opt,name=target_node_id,json=targetNodeId,proto3" json:"target_node_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PredictRequest) Reset() {
 	*x = PredictRequest{}
-	mi := &file_predict_proto_msgTypes[6]
+	mi := &file_predict_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +702,7 @@ func (x *PredictRequest) String() string {
 func (*PredictRequest) ProtoMessage() {}
 
 func (x *PredictRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_predict_proto_msgTypes[6]
+	mi := &file_predict_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +715,7 @@ func (x *PredictRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PredictRequest.ProtoReflect.Descriptor instead.
 func (*PredictRequest) Descriptor() ([]byte, []int) {
-	return file_predict_proto_rawDescGZIP(), []int{6}
+	return file_predict_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PredictRequest) GetGraph() *graph.GraphRepresentation {
@@ -557,9 +725,9 @@ func (x *PredictRequest) GetGraph() *graph.GraphRepresentation {
 	return nil
 }
 
-func (x *PredictRequest) GetRecentTelemetry() *telemetry.TelemetryBatch {
+func (x *PredictRequest) GetTelemetry() *telemetry.TelemetryBatch {
 	if x != nil {
-		return x.RecentTelemetry
+		return x.Telemetry
 	}
 	return nil
 }
@@ -583,13 +751,14 @@ type PredictResponse struct {
 	ModelVersion         string                  `protobuf:"bytes,8,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
 	CalibratedConfidence float64                 `protobuf:"fixed64,9,opt,name=calibrated_confidence,json=calibratedConfidence,proto3" json:"calibrated_confidence,omitempty"`
 	FallbackReason       string                  `protobuf:"bytes,10,opt,name=fallback_reason,json=fallbackReason,proto3" json:"fallback_reason,omitempty"`
+	ServiceEtaSec        map[string]int32        `protobuf:"bytes,11,rep,name=service_eta_sec,json=serviceEtaSec,proto3" json:"service_eta_sec,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *PredictResponse) Reset() {
 	*x = PredictResponse{}
-	mi := &file_predict_proto_msgTypes[7]
+	mi := &file_predict_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -601,7 +770,7 @@ func (x *PredictResponse) String() string {
 func (*PredictResponse) ProtoMessage() {}
 
 func (x *PredictResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_predict_proto_msgTypes[7]
+	mi := &file_predict_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -614,7 +783,7 @@ func (x *PredictResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PredictResponse.ProtoReflect.Descriptor instead.
 func (*PredictResponse) Descriptor() ([]byte, []int) {
-	return file_predict_proto_rawDescGZIP(), []int{7}
+	return file_predict_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PredictResponse) GetFailurePredictions() []*FailurePrediction {
@@ -687,71 +856,92 @@ func (x *PredictResponse) GetFallbackReason() string {
 	return ""
 }
 
+func (x *PredictResponse) GetServiceEtaSec() map[string]int32 {
+	if x != nil {
+		return x.ServiceEtaSec
+	}
+	return nil
+}
+
 var File_predict_proto protoreflect.FileDescriptor
 
 const file_predict_proto_rawDesc = "" +
 	"\n" +
-	"\rpredict.proto\x12\raegis.predict\x1a\vgraph.proto\x1a\x0ftelemetry.proto\"\xbf\x01\n" +
+	"\rpredict.proto\x12\raegis.predict\x1a\x0ftelemetry.proto\x1a\vgraph.proto\"\xbf\x01\n" +
 	"\x11FailurePrediction\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12/\n" +
 	"\x13failure_probability\x18\x02 \x01(\x01R\x12failureProbability\x12\x1e\n" +
 	"\n" +
 	"confidence\x18\x03 \x01(\x01R\n" +
 	"confidence\x12@\n" +
-	"\x1destimated_time_to_failure_sec\x18\x04 \x01(\x03R\x19estimatedTimeToFailureSec\"\x86\x01\n" +
-	"\bEvidence\x12\x16\n" +
-	"\x06metric\x18\x01 \x01(\tR\x06metric\x12%\n" +
-	"\x0eobserved_value\x18\x02 \x01(\x01R\robservedValue\x12'\n" +
-	"\x0fthreshold_value\x18\x03 \x01(\x01R\x0ethresholdValue\x12\x12\n" +
-	"\x04unit\x18\x04 \x01(\tR\x04unit\"\xab\x03\n" +
+	"\x1destimated_time_to_failure_sec\x18\x04 \x01(\x05R\x19estimatedTimeToFailureSec\"\xab\x01\n" +
+	"\x0eMetricEvidence\x12\x16\n" +
+	"\x06metric\x18\x01 \x01(\tR\x06metric\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x1c\n" +
+	"\tthreshold\x18\x03 \x01(\x01R\tthreshold\x12\x12\n" +
+	"\x04unit\x18\x04 \x01(\tR\x04unit\x12\x16\n" +
+	"\x06source\x18\x05 \x01(\tR\x06source\x12!\n" +
+	"\fsample_count\x18\x06 \x01(\x03R\vsampleCount\"\xcd\x01\n" +
+	"\bTraceRef\x12\x19\n" +
+	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
+	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x03 \x01(\tR\tserviceId\x12.\n" +
+	"\x13timestamp_unix_nano\x18\x04 \x01(\x03R\x11timestampUnixNano\x12\x1d\n" +
+	"\n" +
+	"latency_ms\x18\x05 \x01(\x01R\tlatencyMs\x12\x1f\n" +
+	"\vstatus_code\x18\x06 \x01(\x05R\n" +
+	"statusCode\"\xa4\x01\n" +
+	"\x06LogRef\x12\x15\n" +
+	"\x06log_id\x18\x01 \x01(\tR\x05logId\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x02 \x01(\tR\tserviceId\x12.\n" +
+	"\x13timestamp_unix_nano\x18\x03 \x01(\x03R\x11timestampUnixNano\x12\x1a\n" +
+	"\bseverity\x18\x04 \x01(\tR\bseverity\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\"\xaa\x03\n" +
 	"\tRootCause\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12 \n" +
-	"\vprobability\x18\x02 \x01(\x01R\vprobability\x12 \n" +
-	"\vexplanation\x18\x03 \x01(\tR\vexplanation\x121\n" +
-	"\x14contributing_metrics\x18\x04 \x03(\tR\x13contributingMetrics\x12!\n" +
-	"\ffault_family\x18\x05 \x01(\tR\vfaultFamily\x123\n" +
-	"\bevidence\x18\x06 \x03(\v2\x17.aegis.predict.EvidenceR\bevidence\x12 \n" +
-	"\vuncertainty\x18\a \x01(\tR\vuncertainty\x12#\n" +
-	"\rranking_score\x18\b \x01(\x01R\frankingScore\x12\x1d\n" +
+	"\vprobability\x18\x02 \x01(\x01R\vprobability\x12#\n" +
+	"\rranking_score\x18\x03 \x01(\x01R\frankingScore\x12!\n" +
+	"\ffault_family\x18\x04 \x01(\tR\vfaultFamily\x129\n" +
+	"\bevidence\x18\x05 \x03(\v2\x1d.aegis.predict.MetricEvidenceR\bevidence\x121\n" +
+	"\x14contributing_metrics\x18\x06 \x03(\tR\x13contributingMetrics\x12 \n" +
+	"\vexplanation\x18\a \x01(\tR\vexplanation\x12 \n" +
+	"\vuncertainty\x18\b \x01(\tR\vuncertainty\x126\n" +
 	"\n" +
-	"trace_refs\x18\t \x03(\tR\ttraceRefs\x12\x19\n" +
+	"trace_refs\x18\t \x03(\v2\x17.aegis.predict.TraceRefR\ttraceRefs\x120\n" +
 	"\blog_refs\x18\n" +
-	" \x03(\tR\alogRefs\x125\n" +
-	"\x17anomaly_onset_unix_nano\x18\v \x01(\x03R\x14anomalyOnsetUnixNano\"[\n" +
-	"\x0fPropagationPath\x12\x1d\n" +
-	"\n" +
-	"path_nodes\x18\x01 \x03(\tR\tpathNodes\x12)\n" +
-	"\x10propagation_risk\x18\x02 \x01(\x01R\x0fpropagationRisk\"\x8a\x01\n" +
+	" \x03(\v2\x15.aegis.predict.LogRefR\alogRefs\"G\n" +
+	"\x0fPropagationPath\x12\x12\n" +
+	"\x04path\x18\x01 \x03(\tR\x04path\x12 \n" +
+	"\vprobability\x18\x02 \x01(\x01R\vprobability\"x\n" +
 	"\fAffectedNode\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
-	"\fhop_distance\x18\x02 \x01(\x05R\vhopDistance\x12\x1f\n" +
-	"\veta_seconds\x18\x03 \x01(\x03R\n" +
-	"etaSeconds\x12\x1d\n" +
-	"\n" +
-	"risk_score\x18\x04 \x01(\x01R\triskScore\"\xb2\x03\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1f\n" +
+	"\veta_seconds\x18\x04 \x01(\x05R\n" +
+	"etaSeconds\"\xc6\x03\n" +
 	"\x14ActionRecommendation\x12\x1b\n" +
-	"\taction_id\x18\x01 \x01(\tR\bactionId\x12\x1f\n" +
-	"\vaction_type\x18\x02 \x01(\tR\n" +
-	"actionType\x12$\n" +
-	"\x0etarget_node_id\x18\x03 \x01(\tR\ftargetNodeId\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\x12 \n" +
-	"\vdescription\x18\x05 \x01(\tR\vdescription\x12\x1d\n" +
+	"\taction_id\x18\x01 \x01(\tR\bactionId\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12$\n" +
+	"\x0etarget_node_id\x18\x04 \x01(\tR\ftargetNodeId\x12\x1f\n" +
+	"\vaction_type\x18\x05 \x01(\tR\n" +
+	"actionType\x12S\n" +
 	"\n" +
-	"risk_level\x18\x06 \x01(\tR\triskLevel\x12+\n" +
-	"\x11requires_approval\x18\a \x01(\bR\x10requiresApproval\x12\x1e\n" +
+	"parameters\x18\x06 \x03(\v23.aegis.predict.ActionRecommendation.ParametersEntryR\n" +
+	"parameters\x12\x1d\n" +
 	"\n" +
-	"confidence\x18\b \x01(\x01R\n" +
-	"confidence\x12S\n" +
-	"\n" +
-	"parameters\x18\t \x03(\v23.aegis.predict.ActionRecommendation.ParametersEntryR\n" +
-	"parameters\x1a=\n" +
+	"risk_level\x18\a \x01(\tR\triskLevel\x12+\n" +
+	"\x11requires_approval\x18\b \x01(\bR\x10requiresApproval\x122\n" +
+	"\x15blast_radius_services\x18\t \x03(\tR\x13blastRadiusServices\x1a=\n" +
 	"\x0fParametersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xad\x01\n" +
 	"\x0ePredictRequest\x126\n" +
-	"\x05graph\x18\x01 \x01(\v2 .aegis.graph.GraphRepresentationR\x05graph\x12J\n" +
-	"\x10recent_telemetry\x18\x02 \x01(\v2\x1f.aegis.telemetry.TelemetryBatchR\x0frecentTelemetry\x12$\n" +
-	"\x0etarget_node_id\x18\x03 \x01(\tR\ftargetNodeId\"\xa8\x04\n" +
+	"\x05graph\x18\x01 \x01(\v2 .aegis.graph.GraphRepresentationR\x05graph\x12=\n" +
+	"\ttelemetry\x18\x02 \x01(\v2\x1f.aegis.telemetry.TelemetryBatchR\ttelemetry\x12$\n" +
+	"\x0etarget_node_id\x18\x03 \x01(\tR\ftargetNodeId\"\xee\x05\n" +
 	"\x0fPredictResponse\x12Q\n" +
 	"\x13failure_predictions\x18\x01 \x03(\v2 .aegis.predict.FailurePredictionR\x12failurePredictions\x129\n" +
 	"\vroot_causes\x18\x02 \x03(\v2\x18.aegis.predict.RootCauseR\n" +
@@ -762,9 +952,15 @@ const file_predict_proto_rawDesc = "" +
 	"\x13recommended_actions\x18\x06 \x03(\v2#.aegis.predict.ActionRecommendationR\x12recommendedActions\x12\x16\n" +
 	"\x06engine\x18\a \x01(\tR\x06engine\x12#\n" +
 	"\rmodel_version\x18\b \x01(\tR\fmodelVersion\x123\n" +
-	"\x15calibrated_confidence\x18\t \x01(\x01R\x14calibratedConfidence2]\n" +
+	"\x15calibrated_confidence\x18\t \x01(\x01R\x14calibratedConfidence\x12'\n" +
+	"\x0ffallback_reason\x18\n" +
+	" \x01(\tR\x0efallbackReason\x12Y\n" +
+	"\x0fservice_eta_sec\x18\v \x03(\v21.aegis.predict.PredictResponse.ServiceEtaSecEntryR\rserviceEtaSec\x1a@\n" +
+	"\x12ServiceEtaSecEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x012]\n" +
 	"\x11PredictionService\x12H\n" +
-	"\aPredict\x12\x1d.aegis.predict.PredictRequest\x1a\x1e.aegis.predict.PredictResponseB:Z8github.com/aegis/go-services/shared/pb/predict;predictpbb\x06proto3"
+	"\aPredict\x12\x1d.aegis.predict.PredictRequest\x1a\x1e.aegis.predict.PredictResponseB0Z.github.com/aegis/go-services/shared/pb/predictb\x06proto3"
 
 var (
 	file_predict_proto_rawDescOnce sync.Once
@@ -778,37 +974,43 @@ func file_predict_proto_rawDescGZIP() []byte {
 	return file_predict_proto_rawDescData
 }
 
-var file_predict_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_predict_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_predict_proto_goTypes = []any{
 	(*FailurePrediction)(nil),         // 0: aegis.predict.FailurePrediction
-	(*Evidence)(nil),                  // 1: aegis.predict.Evidence
-	(*RootCause)(nil),                 // 2: aegis.predict.RootCause
-	(*PropagationPath)(nil),           // 3: aegis.predict.PropagationPath
-	(*AffectedNode)(nil),              // 4: aegis.predict.AffectedNode
-	(*ActionRecommendation)(nil),      // 5: aegis.predict.ActionRecommendation
-	(*PredictRequest)(nil),            // 6: aegis.predict.PredictRequest
-	(*PredictResponse)(nil),           // 7: aegis.predict.PredictResponse
-	nil,                               // 8: aegis.predict.ActionRecommendation.ParametersEntry
-	(*graph.GraphRepresentation)(nil), // 9: aegis.graph.GraphRepresentation
-	(*telemetry.TelemetryBatch)(nil),  // 10: aegis.telemetry.TelemetryBatch
+	(*MetricEvidence)(nil),            // 1: aegis.predict.MetricEvidence
+	(*TraceRef)(nil),                  // 2: aegis.predict.TraceRef
+	(*LogRef)(nil),                    // 3: aegis.predict.LogRef
+	(*RootCause)(nil),                 // 4: aegis.predict.RootCause
+	(*PropagationPath)(nil),           // 5: aegis.predict.PropagationPath
+	(*AffectedNode)(nil),              // 6: aegis.predict.AffectedNode
+	(*ActionRecommendation)(nil),      // 7: aegis.predict.ActionRecommendation
+	(*PredictRequest)(nil),            // 8: aegis.predict.PredictRequest
+	(*PredictResponse)(nil),           // 9: aegis.predict.PredictResponse
+	nil,                               // 10: aegis.predict.ActionRecommendation.ParametersEntry
+	nil,                               // 11: aegis.predict.PredictResponse.ServiceEtaSecEntry
+	(*graph.GraphRepresentation)(nil), // 12: aegis.graph.GraphRepresentation
+	(*telemetry.TelemetryBatch)(nil),  // 13: aegis.telemetry.TelemetryBatch
 }
 var file_predict_proto_depIdxs = []int32{
-	1,  // 0: aegis.predict.RootCause.evidence:type_name -> aegis.predict.Evidence
-	8,  // 1: aegis.predict.ActionRecommendation.parameters:type_name -> aegis.predict.ActionRecommendation.ParametersEntry
-	9,  // 2: aegis.predict.PredictRequest.graph:type_name -> aegis.graph.GraphRepresentation
-	10, // 3: aegis.predict.PredictRequest.recent_telemetry:type_name -> aegis.telemetry.TelemetryBatch
-	0,  // 4: aegis.predict.PredictResponse.failure_predictions:type_name -> aegis.predict.FailurePrediction
-	2,  // 5: aegis.predict.PredictResponse.root_causes:type_name -> aegis.predict.RootCause
-	3,  // 6: aegis.predict.PredictResponse.propagation_paths:type_name -> aegis.predict.PropagationPath
-	4,  // 7: aegis.predict.PredictResponse.affected_nodes:type_name -> aegis.predict.AffectedNode
-	5,  // 8: aegis.predict.PredictResponse.recommended_actions:type_name -> aegis.predict.ActionRecommendation
-	6,  // 9: aegis.predict.PredictionService.Predict:input_type -> aegis.predict.PredictRequest
-	7,  // 10: aegis.predict.PredictionService.Predict:output_type -> aegis.predict.PredictResponse
-	10, // [10:11] is the sub-list for method output_type
-	9,  // [9:10] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	1,  // 0: aegis.predict.RootCause.evidence:type_name -> aegis.predict.MetricEvidence
+	2,  // 1: aegis.predict.RootCause.trace_refs:type_name -> aegis.predict.TraceRef
+	3,  // 2: aegis.predict.RootCause.log_refs:type_name -> aegis.predict.LogRef
+	10, // 3: aegis.predict.ActionRecommendation.parameters:type_name -> aegis.predict.ActionRecommendation.ParametersEntry
+	12, // 4: aegis.predict.PredictRequest.graph:type_name -> aegis.graph.GraphRepresentation
+	13, // 5: aegis.predict.PredictRequest.telemetry:type_name -> aegis.telemetry.TelemetryBatch
+	0,  // 6: aegis.predict.PredictResponse.failure_predictions:type_name -> aegis.predict.FailurePrediction
+	4,  // 7: aegis.predict.PredictResponse.root_causes:type_name -> aegis.predict.RootCause
+	5,  // 8: aegis.predict.PredictResponse.propagation_paths:type_name -> aegis.predict.PropagationPath
+	6,  // 9: aegis.predict.PredictResponse.affected_nodes:type_name -> aegis.predict.AffectedNode
+	7,  // 10: aegis.predict.PredictResponse.recommended_actions:type_name -> aegis.predict.ActionRecommendation
+	11, // 11: aegis.predict.PredictResponse.service_eta_sec:type_name -> aegis.predict.PredictResponse.ServiceEtaSecEntry
+	8,  // 12: aegis.predict.PredictionService.Predict:input_type -> aegis.predict.PredictRequest
+	9,  // 13: aegis.predict.PredictionService.Predict:output_type -> aegis.predict.PredictResponse
+	13, // [13:14] is the sub-list for method output_type
+	12, // [12:13] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_predict_proto_init() }
@@ -822,7 +1024,7 @@ func file_predict_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_predict_proto_rawDesc), len(file_predict_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
