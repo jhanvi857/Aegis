@@ -72,10 +72,14 @@ jobs:
           P2=$!
           trap "kill $P1 $P2 2>/dev/null || true" EXIT
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:18081/health >/dev/null && curl -sf http://127.0.0.1:18082/health >/dev/null; then
+            if curl -sf http://127.0.0.1:18081/health >/dev/null && curl -sf http://127.0.0.1:18082/health >/dev/null && curl -sf http://127.0.0.1:18083/health >/dev/null && curl -sf http://127.0.0.1:18084/health >/dev/null; then
               break
             fi
             sleep 1
           done
-          make conformance APP=http://127.0.0.1:18081
-          make conformance APP=http://127.0.0.1:18082
+          curl -sf http://127.0.0.1:18081/health >/dev/null || { echo "shopkart server failed to start"; exit 1; }
+          curl -sf http://127.0.0.1:18082/health >/dev/null || { echo "mini-mesh gateway failed to start"; exit 1; }
+          curl -sf http://127.0.0.1:18083/health >/dev/null || { echo "mini-mesh orders failed to start"; exit 1; }
+          curl -sf http://127.0.0.1:18084/health >/dev/null || { echo "mini-mesh inventory failed to start"; exit 1; }
+          make conformance APP=http://127.0.0.1:18081 CAPS=restart,scale_up,flush_cache,circuit_break,failover
+          make conformance APP=http://127.0.0.1:18082 CAPS=restart,reroute_traffic,circuit_break

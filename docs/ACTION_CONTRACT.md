@@ -78,8 +78,9 @@ Schema: [`docs/schemas/action-response.schema.json`](schemas/action-response.sch
 - `400 Bad Request`: Invalid JSON or missing required fields (`action_id`, `target`).
 - `500 Internal Server Error`: Execution attempted and failed (`status: "failed"`).
 
-## 5. Idempotency
+## 5. Idempotency & Replay Protection
 
-Receivers **must** be idempotent by `action_id`:
-- If a request arrives with an `action_id` that already completed (non-dry-run), the receiver must **not** re-execute the side effect and must return the previously recorded `{status, details}` response.
+Replay protection combines two mechanisms:
+1. **Signed Timestamp Window**: `X-Aegis-Timestamp` is bound into `X-Aegis-Signature` (`"{timestamp}.{raw_body}"`); receivers must reject requests outside a ±300-second clock-skew window.
+2. **Idempotency / Deduplication by `action_id`**: Receivers must store processed `action_id` keys (acting as a deduplicating nonce) for at least the timestamp window (≥ 600s recommended). Repeated deliveries with the same `action_id` must **not** re-execute side effects and must return the previously recorded `{status, details}` response.
 - Dry-run requests (`dry_run: true`) must not mutate state or consume the `action_id` for future real execution.

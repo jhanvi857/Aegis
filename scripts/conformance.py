@@ -16,10 +16,10 @@ def sign(secret: str, ts: str, body: bytes) -> str:
     return f"sha256={digest}"
 
 
-def post_action(base: str, action_type: str, payload: dict, secret: str, valid_sig: bool = True):
+def post_action(base: str, action_type: str, payload: dict, secret: str, valid_sig: bool = True, ts_override: str | None = None):
     url = f"{base.rstrip('/')}/aegis/actions/{action_type}"
     raw = json.dumps(payload).encode("utf-8")
-    ts = str(int(time.time()))
+    ts = ts_override if ts_override is not None else str(int(time.time()))
     sig = sign(secret, ts, raw) if valid_sig else "sha256=0000000000000000"
     req = urllib.request.Request(
         url,
@@ -52,11 +52,11 @@ def assert_response_schema(resp: dict, label: str) -> None:
         raise AssertionError(f"{label}: details must be a non-empty string")
 
 
-def run_conformance(app_url: str, secret: str, target: str) -> None:
+def run_conformance(app_url: str, secret: str, target: str, capabilities: list[str]) -> None:
     # 1. Invalid signature must be rejected (401/403)
     code, body = post_action(
         app_url,
-        "restart",
+        capabilities[0],
         {"action_id": "conf-sig-1", "target": target, "dry_run": False},
         secret,
         valid_sig=False,
@@ -65,23 +65,49 @@ def run_conformance(app_url: str, secret: str, target: str) -> None:
         raise AssertionError(f"[signature] expected 401/403 for bad HMAC, got {code} ({body})")
     print("[PASS] signature check rejected invalid HMAC")
 
-    # 2. Dry-run must return 200 ok and not consume action_id
-    idem_id = f"conf-idem-{int(time.time() * 1000)}"
-    code, body = post_action(
+    # 2. Stale timestamp (>300s skew) must be rejected (401/403)
+    stale_ts = str(int(time.time()) - 600)
+    code_ts, body_ts = post_action(
         app_url,
-        "restart",
-        {"action_id": idem_id, "target": target, "dry_run": True},
+        capabilities[0],
+        {"action_id": "conf-stale-ts-1", "target": target, "dry_run": False},
         secret,
+        valid_sig=True,
+        ts_override=stale_ts,
     )
-    assert_response_schema(body, "dry_run")
-    if code != 200 or body["status"] != "ok":
-        raise AssertionError(f"[dry_run] expected 200 ok, got {code} ({body})")
-    print("[PASS] dry_run validated without side effects")
+    if code_ts not in (401, 403):
+        raise AssertionError(f"[replay/timestamp] expected 401/403 for stale timestamp, got {code_ts} ({body_ts})")
+    print("[PASS] stale timestamp (>300s) rejected")
 
-    # 3. Idempotency by action_id (two real calls return identical response)
+    # 3. Every declared capability must succeed in dry_run and real execution
+    for cap in capabilities:
+        cap_id = f"conf-cap-{cap}-{int(time.time() * 1000)}"
+        code_d, body_d = post_action(
+            app_url,
+            cap,
+            {"action_id": cap_id, "target": target, "dry_run": True},
+            secret,
+        )
+        assert_response_schema(body_d, f"dry_run:{cap}")
+        if code_d != 200 or body_d["status"] != "ok":
+            raise AssertionError(f"[dry_run:{cap}] expected 200 ok, got {code_d} ({body_d})")
+
+        code_r, body_r = post_action(
+            app_url,
+            cap,
+            {"action_id": cap_id, "target": target, "dry_run": False},
+            secret,
+        )
+        assert_response_schema(body_r, f"execute:{cap}")
+        if code_r != 200 or body_r["status"] != "ok":
+            raise AssertionError(f"[execute:{cap}] expected 200 ok, got {code_r} ({body_r})")
+        print(f"[PASS] declared capability '{cap}' passed dry_run and execution")
+
+    # 4. Idempotency by action_id (two real calls return identical response)
+    idem_id = f"conf-idem-{int(time.time() * 1000)}"
     code1, body1 = post_action(
         app_url,
-        "restart",
+        capabilities[0],
         {"action_id": idem_id, "target": target, "dry_run": False},
         secret,
     )
@@ -91,7 +117,7 @@ def run_conformance(app_url: str, secret: str, target: str) -> None:
 
     code2, body2 = post_action(
         app_url,
-        "restart",
+        capabilities[0],
         {"action_id": idem_id, "target": target, "dry_run": False},
         secret,
     )
@@ -100,7 +126,7 @@ def run_conformance(app_url: str, secret: str, target: str) -> None:
         raise AssertionError(f"[idempotency] replay mismatch: first={body1} second={body2}")
     print("[PASS] idempotency by action_id verified")
 
-    # 4. Unsupported action must return 501 + status=unsupported (never ok)
+    # 5. Unsupported action must return 501 + status=unsupported (never ok)
     code_u, body_u = post_action(
         app_url,
         "unsupported_probe_action",
@@ -118,14 +144,19 @@ def main() -> int:
     parser.add_argument("--app", required=True, help="Base URL of target service (e.g. http://127.0.0.1:18081)")
     parser.add_argument("--secret", default="aegis-conformance-secret", help="HMAC shared secret")
     parser.add_argument("--target", default="service-1", help="Target service identifier")
+    parser.add_argument("--capabilities", default="restart", help="Comma-separated declared capabilities to test")
     args = parser.parse_args()
 
+    caps = [c.strip().lower().replace("-", "_") for c in args.capabilities.split(",") if c.strip()]
+    if not caps:
+        caps = ["restart"]
+
     try:
-        run_conformance(args.app, args.secret, args.target)
+        run_conformance(args.app, args.secret, args.target, caps)
     except Exception as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 1
-    print(f"ALL CONFORMANCE CHECKS PASSED for {args.app}")
+    print(f"ALL CONFORMANCE CHECKS PASSED for {args.app} (capabilities={','.join(caps)})")
     return 0
 
 

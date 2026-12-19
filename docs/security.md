@@ -65,3 +65,9 @@ Automated agents (e.g. `telemetry-agent`, CI pipelines, external orchestrators) 
 All system mutations are permanently recorded in PostgreSQL (`audit_logs` table):
 - **Fields Captured:** `timestamp`, `actor_id`, `actor_email`, `actor_role`, `action`, `target_service_id`, `risk_level`, `approval_status`, `payload`, `result_status`, `error_message`, `ip_address`.
 - **Queryable via:** `GET /api/audit-logs?limit=50` (Operator & Admin).
+
+---
+
+## 6. Action Webhook Replay Protection
+
+Outbound webhook actions (`POST {base}/aegis/actions/{type}`) mitigate replay attacks using a signed `X-Aegis-Timestamp` (±300s skew window) bound into the `X-Aegis-Signature` HMAC-SHA256 digest (`"{timestamp}.{raw_body}"`), paired with `action_id` deduplication/idempotency so replayed requests within the window never re-execute side effects.

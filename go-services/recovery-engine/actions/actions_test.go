@@ -143,3 +143,88 @@ func TestIntegratedActionsSucceed(t *testing.T) {
 		t.Fatalf("unexpected adapter state: %+v", adapter)
 	}
 }
+
+func TestAllEightActionTypes_ParametersAndErrors(t *testing.T) {
+	t.Parallel()
+	wantErr := errors.New("backend error")
+
+	t.Run("restart", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewRestartAction(a).Execute(context.Background(), "svc-1", map[string]string{"grace_period_sec": "10"}); err != nil || a.restarted != "svc-1" {
+			t.Fatalf("restart failed: err=%v target=%q", err, a.restarted)
+		}
+		if err := NewRestartAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "svc-1", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("scale", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewScaleAction(a).Execute(context.Background(), "svc-2", map[string]string{"target_replicas": "6"}); err != nil || a.scaled != "svc-2" || a.replicas != 6 {
+			t.Fatalf("scale failed: err=%v svc=%q replicas=%d", err, a.scaled, a.replicas)
+		}
+		if err := NewScaleAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "svc-2", map[string]string{"target_replicas": "3"}); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("reroute_traffic", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewRerouteTrafficAction(a).Execute(context.Background(), "svc-3", map[string]string{"target_route": "canary"}); err != nil || a.rerouted != "svc-3" {
+			t.Fatalf("reroute failed: err=%v svc=%q", err, a.rerouted)
+		}
+		if err := NewRerouteTrafficAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "svc-3", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("flush_cache", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewFlushCacheAction(a).Execute(context.Background(), "cache-1", nil); err != nil || a.flushed != "cache-1" {
+			t.Fatalf("flush_cache failed: err=%v svc=%q", err, a.flushed)
+		}
+		if err := NewFlushCacheAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "cache-1", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("increase_pool", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewIncreasePoolAction(a).Execute(context.Background(), "db-1", nil); err != nil || a.pooled != "db-1" {
+			t.Fatalf("increase_pool failed: err=%v svc=%q", err, a.pooled)
+		}
+		if err := NewIncreasePoolAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "db-1", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("kill_blocking_query", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewKillBlockingQueryAction(a).Execute(context.Background(), "db-2", map[string]string{"query_id": "991"}); err != nil || a.killedService != "db-2" || a.killedQueryID != "991" {
+			t.Fatalf("kill_blocking_query failed: err=%v svc=%q qid=%q", err, a.killedService, a.killedQueryID)
+		}
+		if err := NewKillBlockingQueryAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "db-2", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("failover", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewFailoverAction(a).Execute(context.Background(), "db-3", map[string]string{"target_route": "replica-b"}); err != nil || a.failedOverSvc != "db-3" || a.failedOverTgt != "replica-b" {
+			t.Fatalf("failover failed: err=%v svc=%q tgt=%q", err, a.failedOverSvc, a.failedOverTgt)
+		}
+		if err := NewFailoverAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "db-3", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+
+	t.Run("circuit_break", func(t *testing.T) {
+		a := &fakeOrchestrator{}
+		if err := NewCircuitBreakAction(a).Execute(context.Background(), "pay-1", map[string]string{"enabled": "false"}); err != nil || a.circuitService != "pay-1" || a.circuitEnabled {
+			t.Fatalf("circuit_break failed: err=%v svc=%q enabled=%v", err, a.circuitService, a.circuitEnabled)
+		}
+		if err := NewCircuitBreakAction(&fakeOrchestrator{err: wantErr}).Execute(context.Background(), "pay-1", nil); !errors.Is(err, wantErr) {
+			t.Fatalf("expected error propagation, got %v", err)
+		}
+	})
+}
