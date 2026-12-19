@@ -485,3 +485,22 @@ func TestShopKartCircuitBreakEndToEnd(t *testing.T) {
 		t.Fatalf("expected Verified status after fresh post-action telemetry, got %q", execs[0].Status)
 	}
 }
+
+func TestCapabilityEnforcement_UndeclaredActionNeverOffered(t *testing.T) {
+	setupTestState()
+	now := time.Now()
+	State.mu.Lock()
+	State.Services["node-a"].Capabilities = "flush_cache"
+	State.Services["node-a"].DataStatus = "fresh"
+	State.Services["node-a"].LastIngestTime = now
+	State.Services["node-a"].ObservedSignals = []string{"cpu", "error_rate"}
+	State.Services["node-a"].SignalLastSeen = map[string]time.Time{"cpu": now, "error_rate": now}
+	State.mu.Unlock()
+
+	if actionAllowedForService("node-a", "SCALE_UP") {
+		t.Fatal("undeclared SCALE_UP must not be allowed when only flush_cache is declared")
+	}
+	if !actionAllowedForService("node-a", "FLUSH_CACHE") {
+		t.Fatal("declared FLUSH_CACHE must be allowed")
+	}
+}

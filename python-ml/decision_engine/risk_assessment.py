@@ -6,7 +6,7 @@ actions, and computes risk scores and approval gates.
 
 import os
 import yaml
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Iterable, List, Optional
 
 try:
     from .diagnosis import diagnose_fault, get_candidate_actions
@@ -191,6 +191,17 @@ class RiskAssessmentEngine:
             "justification": justification,
         }
 
+    @staticmethod
+    def _normalize_action(name: str) -> str:
+        clean = str(name or "").strip().upper().replace("-", "_")
+        aliases = {
+            "SCALE": "SCALE_UP",
+            "REROUTE": "REROUTE_TRAFFIC",
+            "CIRCUIT_BREAKER": "CIRCUIT_BREAK",
+            "POOL_EXPAND": "INCREASE_POOL",
+        }
+        return aliases.get(clean, clean)
+
     def recommend_action(
         self,
         target_node: str,
@@ -198,12 +209,20 @@ class RiskAssessmentEngine:
         blast_radius_size: int = 0,
         node_criticality: float = 0.5,
         fault_family: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        allowed_capabilities: Optional[Iterable[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
         """
         Synthesizes fault diagnosis, rule evaluation, and risk assessment to produce a concrete recommendation.
         Diagnosis runs FIRST so specific fault families (e.g. database contention, crash) are never shadowed by
         broad fallback rule conditions (e.g. latency >= 1000 or error_rate >= 0.50).
+        If allowed_capabilities is provided, only actions in that declared set are returned.
         """
+        allowed_set = None
+        if allowed_capabilities is not None:
+            allowed_set = {self._normalize_action(c) for c in allowed_capabilities if str(c).strip()}
+            if not allowed_set:
+                return None
+
         family = fault_family
         if (not family or family == "nominal") and diagnose_fault is not None:
             diag = diagnose_fault(target_node, metrics)
@@ -219,10 +238,19 @@ class RiskAssessmentEngine:
         if family and family != "nominal" and get_candidate_actions is not None:
             candidates = get_candidate_actions(family)
             if candidates:
-                primary_candidate = candidates[0]
-                action_type = primary_candidate["action"]
-                expected_effect = primary_candidate.get("expected_effect", "")
-                reason = primary_candidate.get("reason", "")
+                chosen_candidate = None
+                if allowed_set is not None:
+                    for cand in candidates:
+                        if self._normalize_action(cand.get("action", "")) in allowed_set:
+                            chosen_candidate = cand
+                            break
+                    if chosen_candidate is None:
+                        return None
+                else:
+                    chosen_candidate = candidates[0]
+                action_type = chosen_candidate["action"]
+                expected_effect = chosen_candidate.get("expected_effect", "")
+                reason = chosen_candidate.get("reason", "")
                 matched_rule_id = f"RULE_{family.upper()}"
                 params = {"fault_family": family}
                 # Check if rulebook has tuned parameters for this action
@@ -240,6 +268,8 @@ class RiskAssessmentEngine:
             if matched:
                 action_info = matched["action"]
                 action_type = action_info["type"]
+                if allowed_set is not None and self._normalize_action(action_type) not in allowed_set:
+                    return None
                 params = dict(action_info.get("parameters", {}))
                 matched_rule_id = matched["id"]
                 reason = matched.get("description", "")

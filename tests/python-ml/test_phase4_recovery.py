@@ -209,5 +209,34 @@ class TestPhase4RecoveryPlanner(unittest.TestCase):
         self.assertGreater(len(plan["actions"]), 0)
         self.assertEqual(plan["actions"][0]["target_node_id"], "worker")
         self.assertTrue(plan["actions"][0]["requires_approval"])
+
+    def test_undeclared_action_is_never_planned(self):
+        planner = RecoveryPlanBuilder()
+        graph = nx.DiGraph([("gateway", "worker")])
+        root_causes = [{"node_id": "worker", "fault_family": "cpu_stress"}]
+        telemetry = {"worker": {"cpu_usage": 95.0, "p95_latency_ms": 120.0}}
+
+        # Worker only declares FLUSH_CACHE; SCALE_UP and RESTART are undeclared -> no actions planned
+        plan_none = planner.build_plan(
+            graph=graph,
+            root_causes=root_causes,
+            propagation_set=["worker"],
+            telemetry_by_node=telemetry,
+            capabilities_by_node={"worker": ["FLUSH_CACHE"]},
+        )
+        self.assertEqual(plan_none["actions"], [])
+
+        # Worker declares RESTART (secondary for cpu_stress), not SCALE_UP -> RESTART selected
+        plan_secondary = planner.build_plan(
+            graph=graph,
+            root_causes=root_causes,
+            propagation_set=["worker"],
+            telemetry_by_node=telemetry,
+            capabilities_by_node={"worker": ["RESTART"]},
+        )
+        self.assertEqual(len(plan_secondary["actions"]), 1)
+        self.assertEqual(plan_secondary["actions"][0]["action_type"], "RESTART")
+
+
 if __name__ == "__main__":
     unittest.main()

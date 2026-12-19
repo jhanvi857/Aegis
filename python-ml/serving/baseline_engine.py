@@ -51,10 +51,18 @@ class PredictionEngine:
 
         metrics_by_service: Dict[str, Dict[str, float]] = {}
         observed_at_by_service: Dict[str, datetime] = {}
+        capabilities_by_node: Dict[str, List[str]] = {}
         for node in nodes:
             service_id = str(node.get("id", ""))
             if service_id:
                 metrics_by_service[service_id] = self._valid_metrics(node.get("metrics", {}))
+                raw_caps = node.get("capabilities")
+                if raw_caps is None and isinstance(node.get("metadata"), dict):
+                    raw_caps = node["metadata"].get("capabilities")
+                if isinstance(raw_caps, str):
+                    capabilities_by_node[service_id] = [c.strip() for c in raw_caps.split(",") if c.strip()]
+                elif isinstance(raw_caps, (list, tuple, set)):
+                    capabilities_by_node[service_id] = [str(c).strip() for c in raw_caps if str(c).strip()]
         recorded_batch_series = set()
         if telemetry_batch:
             batch_series: Dict[Tuple[str, str], List[Tuple[float, float]]] = defaultdict(list)
@@ -189,6 +197,7 @@ class PredictionEngine:
                 root_causes=root_causes,
                 propagation_set=observed_affected,
                 telemetry_by_node=metrics_by_service,
+                capabilities_by_node=capabilities_by_node or None,
             )
 
         # Engine selection policy:
@@ -268,6 +277,7 @@ class PredictionEngine:
                                 root_causes=[primary],
                                 propagation_set=[primary["node_id"]],
                                 telemetry_by_node=metrics_by_service,
+                                capabilities_by_node=capabilities_by_node or None,
                             )
                         failure_predictions = [
                             {

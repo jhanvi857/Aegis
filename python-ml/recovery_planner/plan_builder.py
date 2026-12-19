@@ -32,6 +32,7 @@ class RecoveryPlanBuilder:
         root_causes: List[Dict[str, Any]],
         propagation_set: Optional[List[str]] = None,
         telemetry_by_node: Optional[Dict[str, Dict[str, float]]] = None,
+        capabilities_by_node: Optional[Dict[str, List[str]]] = None,
     ) -> Dict[str, Any]:
         """
         Builds a complete, dependency-ordered RecoveryPlan dictionary.
@@ -121,11 +122,24 @@ class RecoveryPlanBuilder:
             if node_id in rc_map:
                 rc_fault_family = rc_map[node_id].get("fault_family")
 
+            allowed_caps = None
+            if capabilities_by_node is not None and node_id in capabilities_by_node:
+                allowed_caps = capabilities_by_node[node_id]
+            elif graph.has_node(node_id):
+                raw_caps = graph.nodes[node_id].get("capabilities")
+                if raw_caps is None and isinstance(graph.nodes[node_id].get("metadata"), dict):
+                    raw_caps = graph.nodes[node_id]["metadata"].get("capabilities")
+                if isinstance(raw_caps, str):
+                    allowed_caps = [c.strip() for c in raw_caps.split(",") if c.strip()]
+                elif isinstance(raw_caps, (list, tuple, set)):
+                    allowed_caps = list(raw_caps)
+
             rec = self.risk_engine.recommend_action(
                 target_node=node_id,
                 metrics=node_metrics,
                 blast_radius_size=downstream_count,
                 fault_family=rc_fault_family,
+                allowed_capabilities=allowed_caps,
             )
 
             if not rec or not rec.get("action_type") or rec.get("fault_family") == "nominal":

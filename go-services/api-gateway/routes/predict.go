@@ -411,6 +411,9 @@ func ComputePredictionOutput() PredictionOutput {
 		if svc.ClusterID != "" {
 			metadata["k8s.cluster.name"] = svc.ClusterID
 		}
+		if capStr := serviceCapabilitiesString(svc.ID, svc.Capabilities); capStr != "" {
+			metadata["capabilities"] = capStr
+		}
 		for key, value := range svc.ResourceAttributes {
 			metadata[key] = value
 		}
@@ -714,6 +717,10 @@ func ComputePredictionOutput() PredictionOutput {
 				invariantPassed = false
 				continue
 			}
+			if !actionAllowedForService(act.TargetServiceID, act.ActionType) {
+				log.Printf("[predict] Capability check REJECTED: action '%s' is not in declared capabilities for '%s'", act.ActionType, act.TargetServiceID)
+				continue
+			}
 			validActions = append(validActions, act)
 		}
 		chosenActions = validActions
@@ -900,6 +907,59 @@ func ComputePredictionOutput() PredictionOutput {
 	pred.TopologyVersion = latestVer
 
 	return pred
+}
+
+func serviceCapabilitiesString(serviceID, inMemoryCaps string) string {
+	seen := make(map[string]bool)
+	var caps []string
+	addCap := func(raw string) {
+		norm := NormalizeActionType(raw)
+		if norm != "" && !seen[norm] {
+			seen[norm] = true
+			caps = append(caps, strings.ToLower(norm))
+		}
+	}
+	for _, part := range strings.Split(inMemoryCaps, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			addCap(trimmed)
+		}
+	}
+	if store := GetAuthStore(); store != nil {
+		if regSvc, err := store.GetService(context.Background(), serviceID); err == nil && regSvc != nil {
+			for _, part := range strings.Split(regSvc.Capabilities, ",") {
+				if trimmed := strings.TrimSpace(part); trimmed != "" {
+					addCap(trimmed)
+				}
+			}
+			if regSvc.RecoveryBinding != nil {
+				for _, act := range regSvc.RecoveryBinding.AllowedActions {
+					addCap(act)
+				}
+			}
+		}
+	}
+	return strings.Join(caps, ",")
+}
+
+func actionAllowedForService(serviceID, actionType string) bool {
+	State.mu.RLock()
+	var inMemCaps string
+	if svc := State.Services[serviceID]; svc != nil {
+		inMemCaps = svc.Capabilities
+	}
+	State.mu.RUnlock()
+
+	capStr := serviceCapabilitiesString(serviceID, inMemCaps)
+	if capStr == "" {
+		return true
+	}
+	normAction := NormalizeActionType(actionType)
+	for _, capItem := range strings.Split(capStr, ",") {
+		if NormalizeActionType(capItem) == normAction {
+			return true
+		}
+	}
+	return false
 }
 
 func metricUnit(name string) string {

@@ -33,6 +33,7 @@ type Microservice struct {
 	ID                 string                   `json:"id"`
 	Name               string                   `json:"name"`
 	Type               string                   `json:"type"`
+	Capabilities       string                   `json:"capabilities,omitempty"`
 	Status             string                   `json:"status"` // healthy, degraded, critical
 	Replicas           int                      `json:"replicas"`
 	MaxReplicas        int                      `json:"maxReplicas"`

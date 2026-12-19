@@ -76,12 +76,22 @@ export const Recovery: React.FC = () => {
     return () => clearInterval(interval);
   }, [targetServiceId]);
 
-  // Merge recommendations from API and prediction engine
+  const isActionDeclared = (serviceId: string, actionType: string): boolean => {
+    const svc = services.find((s) => s.id === serviceId);
+    if (!svc?.capabilities || !svc.capabilities.trim()) return true;
+    const caps = svc.capabilities.split(',').map((c) => c.trim().toUpperCase().replace(/-/g, '_')).filter(Boolean);
+    if (caps.length === 0) return true;
+    const norm = actionType.trim().toUpperCase().replace(/-/g, '_');
+    const alias = norm === 'SCALE' ? 'SCALE_UP' : norm === 'REROUTE' ? 'REROUTE_TRAFFIC' : norm;
+    return caps.includes(norm) || caps.includes(alias);
+  };
+
+  // Merge recommendations from API and prediction engine, filtered by declared service capabilities
   const activeRecommendations = (
     apiRecommendations.length > 0
       ? apiRecommendations
       : (prediction.recommendedActions || [])
-  ).filter((act) => !selectedTargetId || act.targetServiceId === selectedTargetId);
+  ).filter((act) => (!selectedTargetId || act.targetServiceId === selectedTargetId) && isActionDeclared(act.targetServiceId, act.actionType));
 
   const handleGrantApproval = async (actionId: string, svcId: string, actionType?: string) => {
     setLoadingApprovalId(actionId);

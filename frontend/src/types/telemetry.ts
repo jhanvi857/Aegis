@@ -15,6 +15,7 @@ export interface Microservice {
   id: string;
   name: string;
   type: 'gateway' | 'service' | 'database' | 'cache' | 'queue';
+  capabilities?: string;
   status: HealthStatus;
   replicas: number;
   maxReplicas: number;

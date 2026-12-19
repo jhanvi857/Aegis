@@ -442,7 +442,17 @@ func UpdateRegistryServiceHandler(w http.ResponseWriter, r *http.Request) {
 		if update.RecoveryBinding.AuthToken == "" && existing.RecoveryBinding != nil {
 			update.RecoveryBinding.AuthToken = existing.RecoveryBinding.AuthToken
 		}
+		if len(update.RecoveryBinding.AllowedActions) == 0 && existing.Capabilities != "" {
+			for _, capItem := range strings.Split(existing.Capabilities, ",") {
+				if trimmed := strings.TrimSpace(capItem); trimmed != "" {
+					update.RecoveryBinding.AllowedActions = append(update.RecoveryBinding.AllowedActions, strings.ToUpper(trimmed))
+				}
+			}
+		}
 		existing.RecoveryBinding = update.RecoveryBinding
+		if existing.Capabilities == "" && len(existing.RecoveryBinding.AllowedActions) > 0 {
+			existing.Capabilities = strings.ToLower(strings.Join(existing.RecoveryBinding.AllowedActions, ","))
+		}
 	}
 	if update.Replicas > 0 {
 		existing.Replicas = update.Replicas

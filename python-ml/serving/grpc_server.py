@@ -43,6 +43,7 @@ try:
                             "name": n.name,
                             "type": n.type,
                             "status": n.status,
+                            "metadata": dict(n.metadata),
                             "metrics": dict(n.metrics),
                         })
                     for e in request.graph.snapshot.edges:

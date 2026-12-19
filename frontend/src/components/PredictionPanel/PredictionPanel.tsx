@@ -32,12 +32,25 @@ export const PredictionPanel: React.FC<PredictionPanelProps> = ({
     ? services.find((s) => s.id === prediction.rootCauseServiceId)
     : undefined;
 
+  const isActionDeclared = (serviceId: string, actionType: string): boolean => {
+    const svc = services.find((s) => s.id === serviceId);
+    if (!svc?.capabilities || !svc.capabilities.trim()) return true;
+    const caps = svc.capabilities.split(',').map((c) => c.trim().toUpperCase().replace(/-/g, '_')).filter(Boolean);
+    if (caps.length === 0) return true;
+    const norm = actionType.trim().toUpperCase().replace(/-/g, '_');
+    const alias = norm === 'SCALE' ? 'SCALE_UP' : norm === 'REROUTE' ? 'REROUTE_TRAFFIC' : norm;
+    return caps.includes(norm) || caps.includes(alias);
+  };
+
   const handleRemediate = async () => {
     if (!prediction.rootCauseServiceId || prediction.rootCauseServiceId === 'None') return;
 
-    const recommendation = prediction.recommendedActions?.find(
+    const declaredActions = (prediction.recommendedActions || []).filter((action) =>
+      isActionDeclared(action.targetServiceId, action.actionType)
+    );
+    const recommendation = declaredActions.find(
       (action) => action.targetServiceId === prediction.rootCauseServiceId
-    ) ?? prediction.recommendedActions?.[0];
+    ) ?? declaredActions[0];
     const actionType = recommendation?.actionType;
     if (!actionType) {
       setFeedback('No executable recovery recommendation is available for this service.');
