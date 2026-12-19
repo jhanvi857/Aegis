@@ -3,29 +3,14 @@ package main
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"testing"
-	"time"
 
 	orchestrator "github.com/aegis/go-services/orchestrator-adapter"
 )
 
-func requireDockerDaemon(t *testing.T) {
-	t.Helper()
-	docker, err := exec.LookPath("docker")
-	if err != nil {
-		t.Skip("Docker integration test requires the Docker CLI")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if err := exec.CommandContext(ctx, docker, "info", "--format", "{{.ServerVersion}}").Run(); err != nil {
-		t.Skipf("Docker integration test requires a reachable daemon: %v", err)
-	}
-}
-
 func TestExecutor_ExecuteStep(t *testing.T) {
-	requireDockerDaemon(t)
-	executor := NewExecutor()
+	mock := &mockAdapter{}
+	executor := NewExecutor(mock)
 	ctx := context.Background()
 
 	testCases := []struct {
@@ -35,8 +20,8 @@ func TestExecutor_ExecuteStep(t *testing.T) {
 	}{
 		{"restart", "node-a", map[string]string{"grace_period_sec": "2"}},
 		{"RESTART", "node-b", nil},
-		{"scale", "node-c", map[string]string{"scale_increment": "3"}},
-		{"SCALE_UP", "node-c", nil},
+		{"scale", "node-c", map[string]string{"target_replicas": "3"}},
+		{"SCALE_UP", "node-c", map[string]string{"target_replicas": "2"}},
 		{"reroute_traffic", "gateway", map[string]string{"drain_timeout_sec": "5"}},
 		{"flush_cache", "node-b", map[string]string{"async_flush": "true"}},
 		{"increase_pool", "node-d", map[string]string{"pool_increment": "15"}},
@@ -59,8 +44,8 @@ func TestExecutor_ExecuteStep(t *testing.T) {
 }
 
 func TestExecutor_ExecutePlan(t *testing.T) {
-	requireDockerDaemon(t)
-	executor := NewExecutor()
+	mock := &mockAdapter{}
+	executor := NewExecutor(mock)
 	ctx := context.Background()
 
 	steps := []RecoveryPlanStep{
@@ -76,7 +61,7 @@ func TestExecutor_ExecutePlan(t *testing.T) {
 			ActionType:     "SCALE_UP",
 			TargetNode:     "node-c",
 			ExecutionOrder: 2,
-			Parameters:     map[string]string{"scale_increment": "2"},
+			Parameters:     map[string]string{"target_replicas": "2"},
 		},
 		{
 			ActionID:       "act-3",
