@@ -176,17 +176,9 @@ Aegis supports execution through an orchestrator adapter or customer HTTP webhoo
 |---|---|---|---|
 | **Docker Adapter** | `restart` | **Real** | Invokes `docker restart <container>` via local Docker CLI. |
 | **Docker Adapter** | `scale` | **Real** | Invokes `docker compose up -d --scale <service>=<replicas> --no-recreate`. |
-| **Docker Adapter** | `reroute_traffic` | **Log-only** | Writes log entry; returns `nil` without modifying proxy routes. |
-| **Docker Adapter** | `flush_cache` | **Log-only** | Writes log entry; returns `nil` without flushing Redis/cache. |
-| **Docker Adapter** | `increase_pool` | **Log-only** | Writes log entry; returns `nil` without resizing DB connection pool. |
-| **Docker Adapter** | `kill_blocking_query` / `failover` / `circuit_break` | **Unsupported** | Returns an explicit `unsupported` error (`501 Not Implemented` via gateway); never reports success for a no-op. |
-| **Kubernetes Adapter** | `restart` | **Log-only** | Writes log entry; does not communicate with Kubernetes API. |
-| **Kubernetes Adapter** | `scale` | **Log-only** | Writes log entry; does not scale Deployment resources. |
-| **Customer Webhook** | `RESTART` | **Real** | Sends HTTP `POST` to configured webhook endpoint (e.g. `/admin/restart`). |
-| **Customer Webhook** | `SCALE_UP` | **Real** | Sends HTTP `POST` with `?replicas=N` query parameter. |
-| **Customer Webhook** | `FLUSH_CACHE` | **Real** | Sends HTTP `POST` to configured webhook endpoint (e.g. `/admin/flush-cache`). |
-| **Customer Webhook** | `INCREASE_POOL` | **Real** | Sends HTTP `POST` with `?n=N` query parameter. |
-| **Customer Webhook** | `REROUTE_TRAFFIC` / `KILL_BLOCKING_QUERY` / `FAILOVER` / `CIRCUIT_BREAK` | **Real** | Sends HTTP `POST` to configured webhook endpoint (e.g. `/admin/kill-blocking-query`, `/admin/failover`, `/admin/circuit-break`). |
+| **Docker Adapter** | `reroute_traffic` / `flush_cache` / `increase_pool` / `kill_blocking_query` / `failover` / `circuit_break` | **Unsupported** | Returns `ErrUnsupportedAction` by default; simulates only when `AEGIS_SIMULATE=true` (marked `simulated`). |
+| **Kubernetes Adapter** | `restart` / `scale` | **Unsupported** | Returns `ErrUnsupportedAction` by default; simulates only when `AEGIS_SIMULATE=true` (marked `simulated`). |
+| **Webhook Executor** | `RESTART` / `SCALE_UP` / `FLUSH_CACHE` / `INCREASE_POOL` / `REROUTE_TRAFFIC` / `KILL_BLOCKING_QUERY` / `FAILOVER` / `CIRCUIT_BREAK` | **Real** | Signed (`X-Aegis-Signature` HMAC-SHA256) HTTP `POST {base}/aegis/actions/{type}` per [`docs/ACTION_CONTRACT.md`](docs/ACTION_CONTRACT.md) (optional path overrides via config). |
 
 > Customer Webhook execution supports configurable timeouts, exponential retries, and passes authentication tokens via the `X-Admin-Token` header.
 
@@ -282,10 +274,24 @@ Run pytest from the repository root:
 python -m pytest tests/python-ml/ -q
 ```
 
-### 5. Demo Walkthrough: ShopKart Mesh
-Github repo : https://github.com/jhanvi857/ShopKart
+## Onboard Your App in 3 Steps
 
-ShopKart is an onboarding fixture modeling a 10-node e-commerce microservices mesh (`configs/topologies/shopkart_onboarding.yaml`):
+Aegis is application-agnostic and works with any service mesh or microservice app:
+
+1. **Implement the Action Contract** ([`docs/ACTION_CONTRACT.md`](docs/ACTION_CONTRACT.md)):
+   Expose `POST {base}/aegis/actions/{type}` on your service(s), verify `X-Aegis-Signature` (HMAC-SHA256) and `X-Aegis-Timestamp`, support `dry_run` and `action_id` idempotency, and return `501` (`{"status": "unsupported", "details": "..."}`) for unimplemented actions. Verify compliance anytime with:
+   ```bash
+   make conformance APP=http://localhost:8082
+   ```
+2. **Declare Capabilities & Metric Mapping**:
+   Declare each service's supported actions in `capabilities` (e.g. `restart,scale_up,circuit_break`) so the planner and UI never plan or offer undeclared actions. Optionally customize OTel/Prometheus metric aliases in [`configs/metric_mapping.yaml`](configs/metric_mapping.yaml) (or `AEGIS_METRIC_MAPPING`).
+3. **Register Your Application**:
+   Register services via `POST /api/apps` or import a topology YAML (see [`examples/mini-mesh/topology.yaml`](examples/mini-mesh/topology.yaml) or [`examples/shopkart/shopkart_onboarding.yaml`](examples/shopkart/shopkart_onboarding.yaml)), then stream OTLP metrics/traces to `:4318`.
+
+### 5. Example Fixtures: Mini-Mesh & ShopKart
+Two runnable example applications are included in [`examples/`](examples/):
+- **`examples/mini-mesh/`**: Minimal 3-service Go mesh (`gateway`, `orders`, `inventory`) implementing the signed Action Contract.
+- **`examples/shopkart/`** ([ShopKart](https://github.com/jhanvi857/ShopKart)): 10-node e-commerce fixture (`examples/shopkart/shopkart_onboarding.yaml`) with a contract server in `examples/shopkart/server.go`.
 
 ```mermaid
 flowchart TD
@@ -302,9 +308,9 @@ flowchart TD
     Search --> Catalog
 ```
 
-1. **Start Stack with ShopKart Topology**:
+1. **Start Stack with an Example Topology**:
    ```bash
-   AEGIS_TOPOLOGY_FILE=./configs/topologies/shopkart_onboarding.yaml docker compose --profile core up --build -d
+   AEGIS_TOPOLOGY_FILE=./examples/shopkart/shopkart_onboarding.yaml docker compose --profile core up --build -d
    ```
 2. **Login to the Dashboard**:
    Open `http://localhost:5173` and authenticate with `admin@enterprise.io` and your bootstrap password.
@@ -381,7 +387,7 @@ Evaluation metrics are reported strictly from held-out experiments recorded in `
 1. **Process-Local Rolling Baselines**: The Python detector maintains rolling baseline statistics and metric windows in memory. State is lost on process restart and does not persist across replicas.
 2. **Uncalibrated RCA Scores**: Root-cause scores represent heuristic and statistical discrepancy rankings, not calibrated posterior failure probabilities.
 3. **ML Trained on Only 3 Systems**: The optional Random Forest models were trained on 3 benchmark systems (`RE1-OB`, `RE1-SS`, `RE1-TT`); generalization to unseen production applications is unverified.
-4. **Incomplete Adapter Realizations**: The Docker adapter executes real container restarts and compose scaling, but `reroute_traffic`, `flush_cache`, and `increase_pool` are log-only stubs, and `kill_blocking_query`, `failover`, and `circuit_break` return `unsupported`. The Kubernetes adapter is a log-only stub.
+4. **Adapter Scope**: `DockerAdapter` executes real `restart` and `scale` when a Docker daemon is reachable, and returns `unsupported` for non-container actions (`reroute_traffic`, `flush_cache`, `increase_pool`, `kill_blocking_query`, `failover`, `circuit_break`). `K8sAdapter` returns `unsupported` until a Kubernetes client is configured. Simulation only occurs when `AEGIS_SIMULATE=true`.
 5. **Single-Node In-Memory Telemetry**: The Go API gateway stores recent telemetry in bounded in-memory circular buffers, lacking horizontal replication or a durable time-series database backend.
 6. **Trace RCA Ground Truth**: Trace-based evidence ranking cannot be formally evaluated locally due to the absence of public RE2-OB trace dataset files.
 
