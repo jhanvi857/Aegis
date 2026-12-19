@@ -43,22 +43,22 @@ class RiskAssessmentEngine:
             except Exception:
                 pass
 
-        # Fallback default rules
+        # Fallback default rules (aligned with rulebook.yaml)
         return [
             {
                 "id": "RULE_OOM_LEAK",
                 "condition": {"metric": "memory_usage_percent", "operator": ">=", "threshold": 90.0},
-                "action": {"type": "RESTART", "risk": "LOW", "approval_required": False, "parameters": {"grace_period_sec": "5"}},
+                "action": {"type": "RESTART", "risk": "HIGH", "approval_required": True, "parameters": {"grace_period_sec": "5"}},
             },
             {
                 "id": "RULE_HIGH_CPU_CASCADE",
                 "condition": {"metric": "cpu_usage_percent", "operator": ">=", "threshold": 85.0},
-                "action": {"type": "SCALE_UP", "risk": "MEDIUM", "approval_required": False, "parameters": {"scale_increment": "2"}},
+                "action": {"type": "SCALE_UP", "risk": "LOW", "approval_required": False, "parameters": {"scale_increment": "2"}},
             },
             {
                 "id": "RULE_HIGH_LATENCY_DEADLOCK",
-                "condition": {"metric": "latency_p99_ms", "operator": ">=", "threshold": 1000.0},
-                "action": {"type": "REROUTE_TRAFFIC", "risk": "HIGH", "approval_required": True, "parameters": {"drain_timeout_sec": "10"}},
+                "condition": {"metric": "latency_p99_ms", "operator": ">=", "threshold": 300.0},
+                "action": {"type": "REROUTE_TRAFFIC", "risk": "MEDIUM", "approval_required": True, "parameters": {"drain_timeout_sec": "10"}},
             },
             {
                 "id": "RULE_CACHE_DEGRADATION",
@@ -68,7 +68,7 @@ class RiskAssessmentEngine:
             {
                 "id": "RULE_DB_POOL_EXHAUSTION",
                 "condition": {"metric": "db_connection_wait_ms", "operator": ">=", "threshold": 500.0},
-                "action": {"type": "INCREASE_POOL", "risk": "MEDIUM", "approval_required": False, "parameters": {"pool_increment": "10"}},
+                "action": {"type": "INCREASE_POOL", "risk": "LOW", "approval_required": False, "parameters": {"pool_increment": "10"}},
             },
             {
                 "id": "RULE_RUNAWAY_ERROR_CASCADE",

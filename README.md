@@ -147,8 +147,11 @@ The rulebook maps diagnosed fault families to recovery actions and validates tha
 | `cpu_stress` / `cpu_saturation` | `scale` | `LOW` | No |
 | `memory_leak` | `restart` | `HIGH` | Yes |
 | `db_contention` / `slow_query` | `increase_pool` | `LOW` | No |
-| `cache_down` | `flush_cache` | `MEDIUM` | Yes |
+| `db_contention` (escalation) | `kill_blocking_query` | `MEDIUM` | Yes |
+| `cache_down` | `flush_cache` | `LOW` | No |
+| `cache_down` (escalation) | `failover` | `MEDIUM` | Yes |
 | `latency` / `packet_loss` | `reroute_traffic` | `MEDIUM` | Yes |
+| `latency` (escalation) | `circuit_break` | `HIGH` | Yes |
 | `mq_lag` / `queue` | `scale` | `LOW` | No |
 | `thread_exhaustion` | `scale` | `LOW` | No |
 
@@ -176,12 +179,14 @@ Aegis supports execution through an orchestrator adapter or customer HTTP webhoo
 | **Docker Adapter** | `reroute_traffic` | **Log-only** | Writes log entry; returns `nil` without modifying proxy routes. |
 | **Docker Adapter** | `flush_cache` | **Log-only** | Writes log entry; returns `nil` without flushing Redis/cache. |
 | **Docker Adapter** | `increase_pool` | **Log-only** | Writes log entry; returns `nil` without resizing DB connection pool. |
+| **Docker Adapter** | `kill_blocking_query` / `failover` / `circuit_break` | **Unsupported** | Returns an explicit `unsupported` error (`501 Not Implemented` via gateway); never reports success for a no-op. |
 | **Kubernetes Adapter** | `restart` | **Log-only** | Writes log entry; does not communicate with Kubernetes API. |
 | **Kubernetes Adapter** | `scale` | **Log-only** | Writes log entry; does not scale Deployment resources. |
 | **Customer Webhook** | `RESTART` | **Real** | Sends HTTP `POST` to configured webhook endpoint (e.g. `/admin/restart`). |
 | **Customer Webhook** | `SCALE_UP` | **Real** | Sends HTTP `POST` with `?replicas=N` query parameter. |
 | **Customer Webhook** | `FLUSH_CACHE` | **Real** | Sends HTTP `POST` to configured webhook endpoint (e.g. `/admin/flush-cache`). |
 | **Customer Webhook** | `INCREASE_POOL` | **Real** | Sends HTTP `POST` with `?n=N` query parameter. |
+| **Customer Webhook** | `REROUTE_TRAFFIC` / `KILL_BLOCKING_QUERY` / `FAILOVER` / `CIRCUIT_BREAK` | **Real** | Sends HTTP `POST` to configured webhook endpoint (e.g. `/admin/kill-blocking-query`, `/admin/failover`, `/admin/circuit-break`). |
 
 > Customer Webhook execution supports configurable timeouts, exponential retries, and passes authentication tokens via the `X-Admin-Token` header.
 
@@ -373,11 +378,12 @@ Evaluation metrics are reported strictly from held-out experiments recorded in `
 ## Known Limits and Future Work
 
 ### Known Limitations
-1. **Process-Local Rolling Baselines**: The Python detector maintains rolling baseline statistics in memory. State is lost on process restart and does not persist across replicas.
-2. **Uncalibrated RCA Ranking**: Root-cause scores represent heuristic and statistical discrepancy rankings, not calibrated posterior failure probabilities.
-3. **Incomplete Adapter Realizations**: The Docker adapter executes real container restarts and compose scaling, but cache invalidation, traffic rerouting, and pool scaling are log-only stubs. The Kubernetes adapter is entirely a log stub.
-4. **Single-Node In-Memory Telemetry**: The Go API gateway stores recent telemetry in bounded in-memory circular buffers, lacking horizontal replication or a durable time-series database backend.
-5. **Trace RCA Ground Truth**: Trace-based evidence ranking cannot be formally evaluated locally due to the absence of public RE2-OB trace dataset files.
+1. **Process-Local Rolling Baselines**: The Python detector maintains rolling baseline statistics and metric windows in memory. State is lost on process restart and does not persist across replicas.
+2. **Uncalibrated RCA Scores**: Root-cause scores represent heuristic and statistical discrepancy rankings, not calibrated posterior failure probabilities.
+3. **ML Trained on Only 3 Systems**: The optional Random Forest models were trained on 3 benchmark systems (`RE1-OB`, `RE1-SS`, `RE1-TT`); generalization to unseen production applications is unverified.
+4. **Incomplete Adapter Realizations**: The Docker adapter executes real container restarts and compose scaling, but `reroute_traffic`, `flush_cache`, and `increase_pool` are log-only stubs, and `kill_blocking_query`, `failover`, and `circuit_break` return `unsupported`. The Kubernetes adapter is a log-only stub.
+5. **Single-Node In-Memory Telemetry**: The Go API gateway stores recent telemetry in bounded in-memory circular buffers, lacking horizontal replication or a durable time-series database backend.
+6. **Trace RCA Ground Truth**: Trace-based evidence ranking cannot be formally evaluated locally due to the absence of public RE2-OB trace dataset files.
 
 ### Future Work
 - Integrate a distributed time-series backend (e.g. ClickHouse or VictoriaMetrics) for long-term telemetry retention.
