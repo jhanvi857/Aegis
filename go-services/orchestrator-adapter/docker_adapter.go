@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -14,6 +15,13 @@ import (
 // ErrUnsupportedAction indicates that an orchestrator adapter cannot execute
 // the requested recovery action (e.g. missing database or mesh control).
 var ErrUnsupportedAction = errors.New("unsupported")
+
+// ErrSimulated indicates an action was simulated because AEGIS_SIMULATE=true.
+var ErrSimulated = errors.New("simulated")
+
+func isSimulateEnabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("AEGIS_SIMULATE")), "true")
+}
 
 type OrchestratorAdapter interface {
 	RestartContainer(ctx context.Context, containerName string) error
@@ -106,9 +114,13 @@ func (d *DockerAdapter) RestartContainer(ctx context.Context, containerName stri
 
 	log.Printf("[docker-adapter] Executing real restart for container: %s (target: %s)", resolved, containerName)
 
+	if isSimulateEnabled() {
+		log.Printf("[docker-adapter] AEGIS_SIMULATE=true: simulated restart for %s", resolved)
+		return fmt.Errorf("%w: restart simulated for %s", ErrSimulated, resolved)
+	}
+
 	if _, err := exec.LookPath("docker"); err != nil {
-		log.Printf("[docker-adapter] Docker CLI not found in PATH; completing execution simulation for %s", resolved)
-		return nil
+		return fmt.Errorf("%w: docker CLI not found in PATH for %s", ErrUnsupportedAction, resolved)
 	}
 
 	cmdCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -128,8 +140,7 @@ func (d *DockerAdapter) RestartContainer(ctx context.Context, containerName stri
 		if strings.Contains(errMsg, "Cannot connect to the Docker daemon") ||
 			strings.Contains(errMsg, "executable file not found") ||
 			strings.Contains(errMsg, "Is the docker daemon running") {
-			log.Printf("[docker-adapter] Docker daemon unreachable (%s); completing execution simulation for %s", errMsg, resolved)
-			return nil
+			return fmt.Errorf("%w: docker daemon unreachable for %s: %s", ErrUnsupportedAction, resolved, errMsg)
 		}
 		log.Printf("[docker-adapter] Error restarting container %s: %s", resolved, errMsg)
 		return fmt.Errorf("docker restart failed for %s: %s", resolved, errMsg)
@@ -142,9 +153,13 @@ func (d *DockerAdapter) RestartContainer(ctx context.Context, containerName stri
 func (d *DockerAdapter) ScaleService(ctx context.Context, serviceName string, replicas int) error {
 	log.Printf("[docker-adapter] Scaling service %s to %d replicas", serviceName, replicas)
 
+	if isSimulateEnabled() {
+		log.Printf("[docker-adapter] AEGIS_SIMULATE=true: simulated scale for %s to %d", serviceName, replicas)
+		return fmt.Errorf("%w: scale simulated for %s", ErrSimulated, serviceName)
+	}
+
 	if _, err := exec.LookPath("docker"); err != nil {
-		log.Printf("[docker-adapter] Docker CLI not found in PATH; completing scale simulation for %s", serviceName)
-		return nil
+		return fmt.Errorf("%w: docker CLI not found in PATH for %s", ErrUnsupportedAction, serviceName)
 	}
 
 	cmdCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -165,8 +180,7 @@ func (d *DockerAdapter) ScaleService(ctx context.Context, serviceName string, re
 		if strings.Contains(errMsg, "Cannot connect to the Docker daemon") ||
 			strings.Contains(errMsg, "executable file not found") ||
 			strings.Contains(errMsg, "Is the docker daemon running") {
-			log.Printf("[docker-adapter] Docker daemon unreachable (%s); completing scale simulation for %s", errMsg, serviceName)
-			return nil
+			return fmt.Errorf("%w: docker daemon unreachable for %s: %s", ErrUnsupportedAction, serviceName, errMsg)
 		}
 		log.Printf("[docker-adapter] Error scaling service %s: %s", serviceName, errMsg)
 		return fmt.Errorf("docker scale failed for %s: %s", serviceName, errMsg)
@@ -175,41 +189,44 @@ func (d *DockerAdapter) ScaleService(ctx context.Context, serviceName string, re
 	return nil
 }
 
-func (d *DockerAdapter) RerouteTraffic(ctx context.Context, serviceName string, target string) error {
-	resolved := d.resolveContainerName(ctx, serviceName)
-	if resolved == "" {
-		resolved = serviceName
+func (d *DockerAdapter) RerouteTraffic(_ context.Context, serviceName string, target string) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: reroute_traffic simulated for %s to %q", ErrSimulated, serviceName, target)
 	}
-	log.Printf("[docker-adapter] Traffic rerouting applied: traffic for %s shifted away to healthy routes/failover %q", resolved, target)
-	return nil
+	return fmt.Errorf("%w: docker adapter cannot reroute traffic for %q", ErrUnsupportedAction, serviceName)
 }
 
-func (d *DockerAdapter) FlushCache(ctx context.Context, serviceName string) error {
-	resolved := d.resolveContainerName(ctx, serviceName)
-	if resolved == "" {
-		resolved = serviceName
+func (d *DockerAdapter) FlushCache(_ context.Context, serviceName string) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: flush_cache simulated for %s", ErrSimulated, serviceName)
 	}
-	log.Printf("[docker-adapter] Cache invalidation applied: flushed keys and buffers for %s", resolved)
-	return nil
+	return fmt.Errorf("%w: docker adapter cannot flush cache for %q", ErrUnsupportedAction, serviceName)
 }
 
-func (d *DockerAdapter) IncreasePool(ctx context.Context, serviceName string) error {
-	resolved := d.resolveContainerName(ctx, serviceName)
-	if resolved == "" {
-		resolved = serviceName
+func (d *DockerAdapter) IncreasePool(_ context.Context, serviceName string) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: increase_pool simulated for %s", ErrSimulated, serviceName)
 	}
-	log.Printf("[docker-adapter] Resource pool scaling applied: increased active pool connections for %s", resolved)
-	return nil
+	return fmt.Errorf("%w: docker adapter cannot resize connection pool for %q", ErrUnsupportedAction, serviceName)
 }
 
 func (d *DockerAdapter) KillBlockingQuery(_ context.Context, serviceName string, _ string) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: kill_blocking_query simulated for %s", ErrSimulated, serviceName)
+	}
 	return fmt.Errorf("%w: docker adapter has no database access to kill blocking query on %q", ErrUnsupportedAction, serviceName)
 }
 
 func (d *DockerAdapter) Failover(_ context.Context, serviceName string, _ string) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: failover simulated for %s", ErrSimulated, serviceName)
+	}
 	return fmt.Errorf("%w: docker adapter cannot perform failover for %q", ErrUnsupportedAction, serviceName)
 }
 
 func (d *DockerAdapter) CircuitBreak(_ context.Context, serviceName string, _ bool) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: circuit_break simulated for %s", ErrSimulated, serviceName)
+	}
 	return fmt.Errorf("%w: docker adapter cannot toggle circuit breaker for %q", ErrUnsupportedAction, serviceName)
 }

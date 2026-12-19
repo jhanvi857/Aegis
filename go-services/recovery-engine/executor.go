@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -22,6 +23,7 @@ type RecoveryPlanStep struct {
 type RecoveryResult struct {
 	PlanID                string   `json:"plan_id"`
 	Success               bool     `json:"success"`
+	Simulated             bool     `json:"simulated,omitempty"`
 	ExecutedActionIDs     []string `json:"executed_action_ids"`
 	Details               string   `json:"details"`
 	CompletedAtUnixNano   int64    `json:"completed_at_unix_nano"`
@@ -116,14 +118,21 @@ func (e *Executor) ValidatePlan(steps []RecoveryPlanStep) error {
 func (e *Executor) ExecutePlan(ctx context.Context, planID string, steps []RecoveryPlanStep) (RecoveryResult, error) {
 	executedIDs := make([]string, 0, len(steps))
 	startTime := time.Now()
+	simulated := false
 
 	for _, step := range steps {
 		if err := e.ExecuteStep(ctx, step); err != nil {
+			if errors.Is(err, orchestrator.ErrSimulated) {
+				simulated = true
+				executedIDs = append(executedIDs, step.ActionID)
+				continue
+			}
 			errDetails := fmt.Sprintf("Failed at step %s (%s on %s): %v", step.ActionID, step.ActionType, step.TargetNode, err)
 			log.Printf("[executor] Plan %s execution failed: %s", planID, errDetails)
 			return RecoveryResult{
 				PlanID:              planID,
 				Success:             false,
+				Simulated:           simulated,
 				ExecutedActionIDs:   executedIDs,
 				Details:             errDetails,
 				CompletedAtUnixNano: time.Now().UnixNano(),
@@ -134,11 +143,15 @@ func (e *Executor) ExecutePlan(ctx context.Context, planID string, steps []Recov
 
 	duration := time.Since(startTime)
 	details := fmt.Sprintf("Successfully executed %d actions in %v", len(executedIDs), duration)
+	if simulated {
+		details = fmt.Sprintf("Simulated %d actions (AEGIS_SIMULATE=true) in %v", len(executedIDs), duration)
+	}
 	log.Printf("[executor] Plan %s completed: %s", planID, details)
 
 	return RecoveryResult{
 		PlanID:              planID,
 		Success:             true,
+		Simulated:           simulated,
 		ExecutedActionIDs:   executedIDs,
 		Details:             details,
 		CompletedAtUnixNano: time.Now().UnixNano(),

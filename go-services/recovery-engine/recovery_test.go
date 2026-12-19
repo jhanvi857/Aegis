@@ -216,4 +216,12 @@ func TestExecutor_NewActionsDispatchAndUnsupported(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ValidatePlan failed for registered actions: %v", err)
 	}
+
+	t.Setenv("AEGIS_SIMULATE", "true")
+	simResult, simErr := dockerExec.ExecutePlan(context.Background(), "plan-sim-1", []RecoveryPlanStep{
+		{ActionID: "sim-1", ActionType: "FLUSH_CACHE", TargetNode: "cache-1"},
+	})
+	if simErr != nil || !simResult.Success || !simResult.Simulated {
+		t.Fatalf("expected simulated plan result with AEGIS_SIMULATE=true, got result=%+v err=%v", simResult, simErr)
+	}
 }

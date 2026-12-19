@@ -2,6 +2,7 @@ package recoveryexecutor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -47,5 +48,10 @@ func (e *DockerExecutor) Execute(ctx context.Context, action Action, node Node) 
 	default:
 		err = fmt.Errorf("unsupported recovery action %q", action.Type)
 	}
-	return Result{Request: "docker://" + node.ID, Latency: time.Since(start)}, err
+	simulated := false
+	if errors.Is(err, orchestrator.ErrSimulated) {
+		simulated = true
+		err = nil
+	}
+	return Result{Request: "docker://" + node.ID, Simulated: simulated, Latency: time.Since(start)}, err
 }

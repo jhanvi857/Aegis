@@ -2,7 +2,7 @@ package orchestrator
 
 import (
 	"context"
-	"log"
+	"fmt"
 )
 
 type K8sAdapter struct {
@@ -15,12 +15,16 @@ func NewK8sAdapter(namespace string) *K8sAdapter {
 	}
 }
 
-func (k *K8sAdapter) RestartContainer(ctx context.Context, podName string) error {
-	log.Printf("[k8s-adapter] Restarting pod %s in namespace %s", podName, k.namespace)
-	return nil
+func (k *K8sAdapter) RestartContainer(_ context.Context, podName string) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: k8s restart simulated for pod %s in namespace %s", ErrSimulated, podName, k.namespace)
+	}
+	return fmt.Errorf("%w: kubernetes adapter has no cluster client configured for pod %q", ErrUnsupportedAction, podName)
 }
 
-func (k *K8sAdapter) ScaleService(ctx context.Context, deploymentName string, replicas int) error {
-	log.Printf("[k8s-adapter] Scaling deployment %s to %d in namespace %s", deploymentName, replicas, k.namespace)
-	return nil
+func (k *K8sAdapter) ScaleService(_ context.Context, deploymentName string, replicas int) error {
+	if isSimulateEnabled() {
+		return fmt.Errorf("%w: k8s scale simulated for deployment %s (%d) in namespace %s", ErrSimulated, deploymentName, replicas, k.namespace)
+	}
+	return fmt.Errorf("%w: kubernetes adapter has no cluster client configured for deployment %q", ErrUnsupportedAction, deploymentName)
 }

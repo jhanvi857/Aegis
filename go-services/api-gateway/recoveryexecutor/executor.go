@@ -51,6 +51,7 @@ type Result struct {
 	StatusCode int
 	Request    string
 	Response   string
+	Simulated  bool
 	Latency    time.Duration
 }
 

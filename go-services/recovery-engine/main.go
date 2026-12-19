@@ -93,10 +93,15 @@ func main() {
 				return
 			}
 			w.WriteHeader(http.StatusOK)
+			statusVal := "auto_executed"
+			if result.Simulated {
+				statusVal = "simulated"
+			}
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"status":  "auto_executed",
-				"plan_id": req.PlanID,
-				"result":  result,
+				"status":    statusVal,
+				"simulated": result.Simulated,
+				"plan_id":   req.PlanID,
+				"result":    result,
 			})
 			return
 		}
@@ -150,10 +155,15 @@ func main() {
 		}
 
 		w.WriteHeader(http.StatusOK)
+		statusVal := "approved_and_executed"
+		if result.Simulated {
+			statusVal = "simulated"
+		}
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status":  "approved_and_executed",
-			"plan_id": req.PlanID,
-			"result":  result,
+			"status":    statusVal,
+			"simulated": result.Simulated,
+			"plan_id":   req.PlanID,
+			"result":    result,
 		})
 	})
 
