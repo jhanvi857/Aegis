@@ -32,7 +32,7 @@ func TestApplicationRegistrationDefaultsAndSingleUseKey(t *testing.T) {
 	store := storage.NewMemoryStore()
 	SetAuthStore(store)
 	req := appRequest(t, http.MethodPost, "/api/apps", map[string]interface{}{
-		"name":     "ShopKart",
+		"name":     "SampleApp",
 		"services": []map[string]interface{}{{"id": "checkout", "name": "Checkout"}},
 	})
 	rr := httptest.NewRecorder()

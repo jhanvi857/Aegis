@@ -261,7 +261,7 @@ func TestTopologyService_UnmarshalOwnerImportShape(t *testing.T) {
 		"tier":0,
 		"workload":"microservice",
 		"port":9003,
-		"owner":"shopkart-team@shopkart.internal",
+		"owner":"platform-team@example.internal",
 		"tags":["checkout"]
 	}`), &svc)
 	if err != nil {

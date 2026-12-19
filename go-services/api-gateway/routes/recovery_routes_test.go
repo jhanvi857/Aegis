@@ -4,16 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/aegis/go-services/api-gateway/recoveryexecutor"
 	"github.com/aegis/go-services/api-gateway/storage"
-	"gopkg.in/yaml.v3"
 )
 
 func setupTestState() {
@@ -251,12 +250,16 @@ func TestExecuteRecovery_NewActionsDryRunApprovalAndUnsupported(t *testing.T) {
 	var webhookCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		webhookCalls++
-		if r.URL.Path == "/admin/kill-blocking-query" && r.URL.Query().Get("query_id") == "unsupported" {
-			http.Error(w, "unsupported: no db access", http.StatusNotImplemented)
+		raw, _ := io.ReadAll(r.Body)
+		var payload recoveryexecutor.ActionRequestPayload
+		_ = json.Unmarshal(raw, &payload)
+		if r.URL.Path == "/aegis/actions/kill_blocking_query" && payload.Params["query_id"] == "unsupported" {
+			w.WriteHeader(http.StatusNotImplemented)
+			_, _ = w.Write([]byte(`{"status":"unsupported","details":"no db access"}`))
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		_, _ = w.Write([]byte(`{"status":"ok","details":"executed"}`))
 	}))
 	defer server.Close()
 
@@ -343,89 +346,65 @@ func TestExecuteRecovery_NewActionsDryRunApprovalAndUnsupported(t *testing.T) {
 	}
 }
 
-func TestShopKartCircuitBreakEndToEnd(t *testing.T) {
+func TestContractCircuitBreakEndToEnd(t *testing.T) {
 	InitState()
 	Safety.Reset()
 	store := storage.NewMemoryStore()
 	SetAuthStore(store)
 
-	raw, err := os.ReadFile("../../../configs/topologies/shopkart_onboarding.yaml")
-	if err != nil {
-		t.Fatalf("failed to read shopkart_onboarding.yaml: %v", err)
-	}
-	var topo struct {
-		Nodes []struct {
-			ID              string   `yaml:"id"`
-			Name            string   `yaml:"name"`
-			Type            string   `yaml:"type"`
-			Dependencies    []string `yaml:"dependencies"`
-			RecoveryBinding *struct {
-				Executor       string   `yaml:"executor"`
-				BaseURL        string   `yaml:"baseUrl"`
-				AllowedActions []string `yaml:"allowedActions"`
-			} `yaml:"recoveryBinding"`
-		} `yaml:"nodes"`
-	}
-	if err := yaml.Unmarshal(raw, &topo); err != nil {
-		t.Fatalf("failed to parse shopkart_onboarding.yaml: %v", err)
-	}
-
 	var circuitOpen atomic.Bool
-	shopkartPayments := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/admin/circuit-break" && r.Method == http.MethodPost {
-			if r.Header.Get("X-Admin-Token") != "shopkart-secret" {
+	paymentsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/aegis/actions/circuit_break" && r.Method == http.MethodPost {
+			raw, _ := io.ReadAll(r.Body)
+			sig := r.Header.Get("X-Aegis-Signature")
+			ts := r.Header.Get("X-Aegis-Timestamp")
+			if sig != recoveryexecutor.SignActionPayload("service-secret", ts, raw) {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
-			circuitOpen.Store(r.URL.Query().Get("enabled") != "false")
+			var req recoveryexecutor.ActionRequestPayload
+			_ = json.Unmarshal(raw, &req)
+			circuitOpen.Store(req.Params["enabled"] != "false")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"circuit_breaker":"open","service":"payments"}`))
+			_, _ = w.Write([]byte(`{"status":"ok","details":"circuit breaker opened"}`))
 			return
 		}
 		http.NotFound(w, r)
 	}))
-	defer shopkartPayments.Close()
+	defer paymentsServer.Close()
 
-	var paymentsAllowed []string
+	paymentsAllowed := []string{"RESTART", "SCALE_UP", "CIRCUIT_BREAK", "FAILOVER"}
 	State.mu.Lock()
-	for _, n := range topo.Nodes {
-		State.Services[n.ID] = &Microservice{
-			ID:           n.ID,
-			Name:         n.Name,
-			Type:         n.Type,
-			Status:       "healthy",
-			Replicas:     1,
-			Dependencies: n.Dependencies,
-		}
-		State.ServiceOrder = append(State.ServiceOrder, n.ID)
-		if n.ID == "payments" && n.RecoveryBinding != nil {
-			paymentsAllowed = n.RecoveryBinding.AllowedActions
-			State.Services[n.ID].Status = "critical"
-			State.Services[n.ID].ErrorRate = 0.65
-			State.Services[n.ID].Latency = 1200.0
-		}
+	State.Services["payments"] = &Microservice{
+		ID:           "payments",
+		Name:         "Payments Service",
+		Type:         "service",
+		Status:       "critical",
+		ErrorRate:    0.65,
+		Latency:      1200.0,
+		Replicas:     1,
+		Capabilities: "restart,scale_up,circuit_break,failover",
+		Dependencies: []string{"external-gateway"},
 	}
+	State.Services["external-gateway"] = &Microservice{
+		ID:     "external-gateway",
+		Name:   "External Gateway",
+		Type:   "gateway",
+		Status: "healthy",
+	}
+	State.ServiceOrder = []string{"payments", "external-gateway"}
 	State.mu.Unlock()
-
-	hasCB := false
-	for _, a := range paymentsAllowed {
-		if strings.EqualFold(a, "CIRCUIT_BREAK") {
-			hasCB = true
-		}
-	}
-	if !hasCB {
-		t.Fatalf("shopkart_onboarding.yaml payments must allow CIRCUIT_BREAK, got %v", paymentsAllowed)
-	}
 
 	if err := store.UpsertService(context.Background(), &storage.TopologyService{
 		ID:             "payments",
 		Name:           "Payments Service",
 		MonitoringMode: "auto_remediate",
+		Capabilities:   "restart,scale_up,circuit_break,failover",
 		RecoveryBinding: &storage.RecoveryBinding{
 			Executor:       "webhook",
 			Target:         "payments",
-			BaseURL:        shopkartPayments.URL,
-			AuthToken:      "shopkart-secret",
+			BaseURL:        paymentsServer.URL,
+			AuthToken:      "service-secret",
 			AllowedActions: paymentsAllowed,
 		},
 	}); err != nil {
@@ -447,7 +426,7 @@ func TestShopKartCircuitBreakEndToEnd(t *testing.T) {
 		t.Fatalf("dry-run failed or mutated circuit breaker: code=%d open=%v", dryRr.Code, circuitOpen.Load())
 	}
 
-	// 2. Approved execution trips the real ShopKart circuit breaker webhook
+	// 2. Approved execution trips the circuit breaker via signed /aegis/actions/circuit_break
 	execReq := httptest.NewRequest("POST", "/api/recovery/execute", bytes.NewBuffer(payload))
 	execReq = execReq.WithContext(context.WithValue(execReq.Context(), CallerCtxKey, &storage.CallerContext{
 		ActorID: "admin-1", Email: "admin@aegis", Role: storage.RoleAdmin,
@@ -458,7 +437,7 @@ func TestShopKartCircuitBreakEndToEnd(t *testing.T) {
 		t.Fatalf("expected 200 OK, got %d: %s", execRr.Code, execRr.Body.String())
 	}
 	if !circuitOpen.Load() {
-		t.Fatal("expected ShopKart payments circuit breaker to be open after CIRCUIT_BREAK execution")
+		t.Fatal("expected payments circuit breaker to be open after CIRCUIT_BREAK execution")
 	}
 
 	// 3. Simulate fresh post-action telemetry confirming recovery after breaker tripped

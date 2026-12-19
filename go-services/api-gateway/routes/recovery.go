@@ -496,7 +496,7 @@ func ExecuteRecoveryHandler(w http.ResponseWriter, r *http.Request) {
 	// required for the default executor.
 	if strings.EqualFold(strings.TrimSpace(recoveryBinding.Executor), "webhook") {
 		result, executeErr := recoveryexecutor.NewWebhookExecutor(nil).Execute(r.Context(), recoveryexecutor.Action{
-			Type: actionType, Parameters: req.Parameters,
+			ID: req.ActionID, Type: actionType, Parameters: req.Parameters, DryRun: req.DryRun,
 		}, recoveryexecutor.Node{
 			ID: targetID, Executor: recoveryBinding.Executor, BaseURL: recoveryBinding.BaseURL,
 			AuthToken: recoveryBinding.AuthToken, Replicas: svc.Replicas,

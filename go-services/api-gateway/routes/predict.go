@@ -717,7 +717,7 @@ func ComputePredictionOutput() PredictionOutput {
 				invariantPassed = false
 				continue
 			}
-			if !actionAllowedForService(act.TargetServiceID, act.ActionType) {
+			if !actionAllowedForServiceLocked(act.TargetServiceID, act.ActionType) {
 				log.Printf("[predict] Capability check REJECTED: action '%s' is not in declared capabilities for '%s'", act.ActionType, act.TargetServiceID)
 				continue
 			}
@@ -941,13 +941,11 @@ func serviceCapabilitiesString(serviceID, inMemoryCaps string) string {
 	return strings.Join(caps, ",")
 }
 
-func actionAllowedForService(serviceID, actionType string) bool {
-	State.mu.RLock()
+func actionAllowedForServiceLocked(serviceID, actionType string) bool {
 	var inMemCaps string
 	if svc := State.Services[serviceID]; svc != nil {
 		inMemCaps = svc.Capabilities
 	}
-	State.mu.RUnlock()
 
 	capStr := serviceCapabilitiesString(serviceID, inMemCaps)
 	if capStr == "" {
@@ -960,6 +958,12 @@ func actionAllowedForService(serviceID, actionType string) bool {
 		}
 	}
 	return false
+}
+
+func actionAllowedForService(serviceID, actionType string) bool {
+	State.mu.RLock()
+	defer State.mu.RUnlock()
+	return actionAllowedForServiceLocked(serviceID, actionType)
 }
 
 func metricUnit(name string) string {
