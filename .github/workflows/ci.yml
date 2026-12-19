@@ -53,3 +53,29 @@ jobs:
         run: |
           npm ci
           npm run build
+
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+      - name: Run conformance against ShopKart and mini-mesh examples
+        run: |
+          go run examples/shopkart/server.go -addr :18081 &
+          P1=$!
+          go run examples/mini-mesh/main.go -gateway-addr :18082 -orders-addr :18083 -inventory-addr :18084 &
+          P2=$!
+          trap "kill $P1 $P2 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18081/health >/dev/null && curl -sf http://127.0.0.1:18082/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          make conformance APP=http://127.0.0.1:18081
+          make conformance APP=http://127.0.0.1:18082

@@ -1,0 +1,34 @@
+version: "1.0"
+system_name: "mini-mesh"
+description: "Minimal 3-service Go example implementing the signed Aegis Action Contract."
+
+nodes:
+  - id: "gateway"
+    name: "Edge Gateway"
+    type: "gateway"
+    dependencies: ["orders", "inventory"]
+    capabilities: "restart,reroute_traffic,circuit_break"
+    recoveryBinding:
+      executor: "webhook"
+      baseUrl: "http://127.0.0.1:18082"
+      allowedActions: ["RESTART", "REROUTE_TRAFFIC", "CIRCUIT_BREAK"]
+
+  - id: "orders"
+    name: "Orders Service"
+    type: "service"
+    dependencies: ["inventory"]
+    capabilities: "restart,scale_up,circuit_break"
+    recoveryBinding:
+      executor: "webhook"
+      baseUrl: "http://127.0.0.1:18083"
+      allowedActions: ["RESTART", "SCALE_UP", "CIRCUIT_BREAK"]
+
+  - id: "inventory"
+    name: "Inventory Service"
+    type: "database"
+    dependencies: []
+    capabilities: "restart,increase_pool"
+    recoveryBinding:
+      executor: "webhook"
+      baseUrl: "http://127.0.0.1:18084"
+      allowedActions: ["RESTART", "INCREASE_POOL"]
