@@ -124,9 +124,11 @@ func (e *WebhookExecutor) Execute(ctx context.Context, action Action, node Node)
 			query.Set("target_route", target)
 		}
 	case "CIRCUIT_BREAK":
-		if enabled := action.Parameters["enabled"]; enabled != "" {
-			query.Set("enabled", enabled)
+		enabled := action.Parameters["enabled"]
+		if enabled == "" {
+			enabled = "true"
 		}
+		query.Set("enabled", enabled)
 	}
 	base.RawQuery = query.Encode()
 	requestURL := base.String()

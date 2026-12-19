@@ -24,11 +24,11 @@ nodes:
     health_url: "/health"
     dependencies: ["checkout", "cart", "catalog", "search", "reviews"]
     mode: "auto_low"
-    allowed_actions: ["RESTART", "SCALE_UP", "REROUTE_TRAFFIC"]
+    allowed_actions: ["RESTART", "SCALE_UP", "REROUTE_TRAFFIC", "CIRCUIT_BREAK"]
     recoveryBinding:
       executor: "webhook"
       baseUrl: "http://edge-gateway:8080"
-      allowedActions: ["RESTART", "SCALE_UP", "REROUTE_TRAFFIC"]
+      allowedActions: ["RESTART", "SCALE_UP", "REROUTE_TRAFFIC", "CIRCUIT_BREAK"]
 
   - id: "checkout"
     name: "Checkout Orchestrator"
@@ -58,11 +58,11 @@ nodes:
     health_url: "/health"
     dependencies: ["external-bank-mock"]
     mode: "auto_low"
-    allowed_actions: ["RESTART", "SCALE_UP"]
+    allowed_actions: ["RESTART", "SCALE_UP", "CIRCUIT_BREAK", "FAILOVER"]
     recoveryBinding:
       executor: "webhook"
       baseUrl: "http://payments:8082"
-      allowedActions: ["RESTART", "SCALE_UP"]
+      allowedActions: ["RESTART", "SCALE_UP", "CIRCUIT_BREAK", "FAILOVER"]
 
   - id: "cart"
     name: "Shopping Cart"
