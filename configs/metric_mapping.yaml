@@ -3,18 +3,33 @@
 # are converted to percent. Configure units to match the canonical detector rule.
 # Counters and status codes are intentionally not converted to rates or ratios.
 metrics:
+  cpu: cpu
   cpu_usage: cpu
+  cpu_usage_percent: cpu
   cpu_utilization: cpu
+  cpu.utilization: cpu
   process.cpu.utilization: cpu
   system.cpu.utilization: cpu
   container.cpu.utilization: cpu
+  memory: memory
+  memory_usage: memory
   memory_usage_percent: memory
   memory_utilization: memory
+  memory.utilization: memory
   process.memory.utilization: memory
   error_rate: error_rate
+  http.server.error_rate: error_rate
+  http.server.request.error_rate: error_rate
+  rps: rps
   requests_per_second: rps
   request_rate: rps
+  latency: latency
   latency_ms: latency
   p95_latency_ms: latency
+  p99_latency_ms: latency
+  http.server.request.duration_ms: latency
   queue_depth: queue_depth
+  db_wait: db_wait
   db_connection_wait_ms: db_wait
+  cache_miss_rate: cache_miss_rate
+  packet_loss_rate: packet_loss_rate

@@ -6,8 +6,11 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aegis/go-services/api-gateway/storage"
@@ -21,7 +24,64 @@ import (
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"gopkg.in/yaml.v3"
 )
+
+var (
+	metricMappingMu    sync.RWMutex
+	metricMappingCache map[string]string
+)
+
+// LoadMetricMapping loads metric-name aliases from AEGIS_METRIC_MAPPING or configs/metric_mapping.yaml.
+func LoadMetricMapping(overridePath string) map[string]string {
+	candidates := []string{}
+	if strings.TrimSpace(overridePath) != "" {
+		candidates = append(candidates, strings.TrimSpace(overridePath))
+	}
+	if envPath := strings.TrimSpace(os.Getenv("AEGIS_METRIC_MAPPING")); envPath != "" {
+		candidates = append(candidates, envPath)
+	}
+	candidates = append(candidates,
+		filepath.Join("configs", "metric_mapping.yaml"),
+		filepath.Join("..", "configs", "metric_mapping.yaml"),
+		filepath.Join("..", "..", "configs", "metric_mapping.yaml"),
+		filepath.Join("..", "..", "..", "configs", "metric_mapping.yaml"),
+	)
+	parsed := make(map[string]string)
+	for _, p := range candidates {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Metrics map[string]string `yaml:"metrics"`
+		}
+		if yaml.Unmarshal(data, &doc) == nil && len(doc.Metrics) > 0 {
+			for k, v := range doc.Metrics {
+				parsed[strings.ToLower(strings.TrimSpace(k))] = strings.ToLower(strings.TrimSpace(v))
+			}
+			break
+		}
+	}
+	metricMappingMu.Lock()
+	metricMappingCache = parsed
+	metricMappingMu.Unlock()
+	return parsed
+}
+
+func resolveMappedMetricName(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	metricMappingMu.RLock()
+	cached := metricMappingCache
+	metricMappingMu.RUnlock()
+	if cached == nil {
+		cached = LoadMetricMapping("")
+	}
+	if mapped, ok := cached[lower]; ok && mapped != "" {
+		return mapped
+	}
+	return lower
+}
 
 func ingestAuthorized(r *http.Request) bool {
 	cfg := GetConfig()
@@ -392,6 +452,16 @@ func metricToObserved(metric *metricspb.Metric) map[string]float64 {
 		observed["queue_depth"] = value
 	case "db_connection_wait_ms":
 		observed["db_wait"] = value
+	default:
+		if mapped := resolveMappedMetricName(name); mapped != "" {
+			if (mapped == "cpu" || mapped == "memory") && value >= 0 && value <= 1 {
+				value *= 100
+			}
+			switch mapped {
+			case "cpu", "memory", "latency", "error_rate", "rps", "queue_depth", "db_wait", "cache_miss_rate", "packet_loss_rate":
+				observed[mapped] = value
+			}
+		}
 	}
 	return observed
 }

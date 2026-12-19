@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"time"
 	"testing"
 	"github.com/aegis/go-services/api-gateway/storage"
@@ -117,4 +119,24 @@ func TestMetricIngestionRejectsOutOfOrderSignalSamples(t *testing.T) {
 	State.mu.RUnlock()
 	if got != 40 { t.Fatalf("out-of-order sample overwrote current value: %v", got) }
 	if !observedAt.Equal(first) { t.Fatalf("signal timestamp changed: got %s want %s", observedAt, first) }
+}
+
+func TestMetricMapping_DefaultAndOverride(t *testing.T) {
+	defaultMap := LoadMetricMapping("")
+	if defaultMap["process.cpu.utilization"] != "cpu" {
+		t.Fatalf("expected process.cpu.utilization -> cpu in default mapping, got %q", defaultMap["process.cpu.utilization"])
+	}
+	if resolveMappedMetricName("http.server.request.duration_ms") != "latency" {
+		t.Fatalf("expected http.server.request.duration_ms -> latency")
+	}
+
+	tmp := filepath.Join(t.TempDir(), "mapping.yaml")
+	if err := os.WriteFile(tmp, []byte("metrics:\n  custom_queue_lag: queue_depth\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	LoadMetricMapping(tmp)
+	defer LoadMetricMapping("")
+	if got := resolveMappedMetricName("custom_queue_lag"); got != "queue_depth" {
+		t.Fatalf("expected custom_queue_lag -> queue_depth, got %q", got)
+	}
 }

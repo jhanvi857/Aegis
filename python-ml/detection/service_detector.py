@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
+import os
 import statistics
 from pathlib import Path
 from typing import Any, Deque, Dict, Iterable, Mapping, Optional
@@ -60,6 +61,7 @@ class ServiceDetector:
         self.history_limit = history_limit
         self.robust_z_threshold = robust_z_threshold
         self.service_rules = {str(service): dict(rules) for service, rules in (service_rules or {}).items()}
+        self._metric_mapping = self._load_metric_mapping()
         self._history: Dict[tuple[str, str], Deque[tuple[datetime, float]]] = defaultdict(
             lambda: deque(maxlen=self.history_limit)
         )
@@ -128,7 +130,7 @@ class ServiceDetector:
         evidence = []
         valid_signal_observed = False
         for raw_name, raw_value in values.items():
-            name = self._canonical_name(raw_name)
+            name = self._canonical_name(raw_name, self._metric_mapping)
             rule = rules.get(name)
             if rule is None:
                 continue
@@ -201,15 +203,33 @@ class ServiceDetector:
             "status": "scored" if known else "insufficient_data",
             "method": sorted({item["method"] for item in evidence}) or ["threshold"],
             "evidence": evidence,
-            "signals_observed": sorted(k for k in values if self._canonical_name(k) in rules),
-            "signals_missing": sorted(set(rules) - {self._canonical_name(k) for k in values}),
+            "signals_observed": sorted(k for k in values if self._canonical_name(k, self._metric_mapping) in rules),
+            "signals_missing": sorted(set(rules) - {self._canonical_name(k, self._metric_mapping) for k in values}),
         }
         self._last_result[service_id] = result
         return result
 
     @staticmethod
-    def _canonical_name(name: str) -> str:
+    def _load_metric_mapping(mapping_path: Optional[str | Path] = None) -> Dict[str, str]:
+        path_val = mapping_path or os.environ.get("AEGIS_METRIC_MAPPING", "").strip()
+        path = Path(path_val) if path_val else Path(__file__).resolve().parents[2] / "configs" / "metric_mapping.yaml"
+        if not path.is_file():
+            return {}
+        try:
+            with path.open(encoding="utf-8") as stream:
+                data = yaml.safe_load(stream) or {}
+            raw = data.get("metrics", {})
+            if isinstance(raw, Mapping):
+                return {str(k).strip().lower(): str(v).strip().lower() for k, v in raw.items()}
+        except Exception:
+            pass
+        return {}
+
+    @staticmethod
+    def _canonical_name(name: str, mapping: Optional[Mapping[str, str]] = None) -> str:
         normalized = name.strip().lower()
+        if mapping and normalized in mapping:
+            normalized = mapping[normalized]
         aliases = {
             "cpu": "cpu_usage", "cpu_usage_percent": "cpu_usage",
             "memory": "memory_usage", "memory_usage_percent": "memory_usage",
